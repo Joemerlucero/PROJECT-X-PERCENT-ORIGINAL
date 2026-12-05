@@ -1294,7 +1294,7 @@
         ctx.resume().then(() => {
           audioUnlocked = true;
           ensurePianoSample();
-          if (!appState.muted) {
+          if (showFeedback && !appState.muted) {
             playSampledNote(1.414, 0.4);
           }
           ensureDefaultTrack();
@@ -2223,13 +2223,6 @@
       const notes = getCurrentSongNotes();
       const noteName = notes[pianoNoteIndex % notes.length];
       pianoNoteIndex = (pianoNoteIndex + 1) % notes.length;
-      const pitchBoost = Math.min(1.18, 0.96 + pianoCombo * 0.004);
-      // Real felt-piano sample pitched per lane (old synth blips removed).
-      ensurePianoSample();
-      if (!playSampledNote(PIANO_LANE_RATES[laneIndex % PIANO_LANE_RATES.length], 0.5 * pitchBoost)) {
-        playPianoNote(noteName, 0.34, 0.24 * pitchBoost);
-      }
-
       addRewardStep();
 
       const laneW = pianoCanvas.width / PIANO_LANES;
