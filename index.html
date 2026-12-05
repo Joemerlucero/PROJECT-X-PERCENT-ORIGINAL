@@ -569,6 +569,46 @@
             </button>
           </div>
 
+          <!-- Bundled royalty-free tracks (Kevin MacLeod, CC BY 4.0) -->
+          <div class="space-y-1">
+            <select
+              id="presetSongSelect"
+              onchange="loadPresetSong(this)"
+              class="w-full px-2.5 py-2 rounded-xl bg-obsidian-950/95 border border-champagne-300/35 text-xs font-semibold text-champagne-200 cursor-pointer"
+            >
+              <option value="">♪ Pick a bundled track…</option>
+              <option value="music/rising-game.mp3">Rising Game — Kevin MacLeod</option>
+              <option value="music/willow_and_the_light.mp3">Willow and the Light — Kevin MacLeod</option>
+              <option value="music/whimsy_groove.mp3">Whimsy Groove — Kevin MacLeod</option>
+              <option value="music/when_the_wind_blows.mp3">When the Wind Blows — Kevin MacLeod</option>
+            </select>
+            <p class="text-[9px] text-slate-500 leading-tight">Free tracks by Kevin MacLeod • incompetech.com • CC BY 4.0</p>
+          </div>
+
+          <!-- Custom Song: load your own music file (e.g. an mp3 you own) -->
+          <div class="flex items-center gap-1.5">
+            <label
+              class="flex-1 min-w-0 flex items-center gap-1.5 px-2.5 py-2 rounded-xl bg-obsidian-950/95 border border-champagne-300/35 text-xs font-semibold text-champagne-200 cursor-pointer truncate hover:border-champagne-300/60 transition"
+            >
+              <input
+                id="customSongInput"
+                type="file"
+                accept="audio/*"
+                class="hidden"
+                onchange="loadCustomSong(this)"
+              />
+              <span id="customSongLabel" class="truncate">♪ Load your own song…</span>
+            </label>
+            <button
+              id="customSongClearBtn"
+              type="button"
+              onclick="clearCustomSong()"
+              class="btn-obsidian px-2.5 py-2 text-[11px] shrink-0 hidden"
+            >
+              Clear
+            </button>
+          </div>
+
           <!-- Speed & Escalation Meter Bar -->
           <div class="space-y-1">
             <div class="flex items-center justify-between text-[10px] text-slate-400">
@@ -1162,6 +1202,8 @@
     let audioUnlocked = false;
     let backingTimer = null;
     let backingStepIndex = 0;
+    let customAudio = null;
+    let customSongName = '';
 
     const NOTE_FREQS = {
       'C3': 130.81, 'D3': 146.83, 'E3': 164.81, 'F3': 174.61, 'G3': 196.00, 'A3': 220.00, 'B3': 246.94,
@@ -1229,6 +1271,7 @@
       if (!btn || !status) return;
 
       const song = PIANO_SONGS[appState.pianoSong] || PIANO_SONGS.let_it_be;
+      const songTitle = customAudio && customSongName ? customSongName : song.title;
 
       if (appState.muted) {
         btn.textContent = 'Muted';
@@ -1241,7 +1284,7 @@
         btn.textContent = 'Audio Ready';
         btn.className = 'btn-obsidian px-2.5 py-2 text-[11px] text-emerald-400 shrink-0';
         const loopState = appState.backingMusicEnabled ? 'Melody + Backing ON' : 'Tap-Note Melody ON';
-        status.textContent = lastNoteText ? `${loopState} • ${lastNoteText}` : `${song.title} • ${loopState}`;
+        status.textContent = lastNoteText ? `${loopState} • ${lastNoteText}` : `${songTitle} • ${loopState}`;
       } else {
         btn.textContent = 'Unlock Audio';
         btn.className = 'btn-champagne px-2.5 py-2 text-[11px] shrink-0';
@@ -1359,6 +1402,9 @@
         clearInterval(backingTimer);
         backingTimer = null;
       }
+      if (customAudio && !customAudio.paused) {
+        try { customAudio.pause(); } catch (e) {}
+      }
     }
 
     function startBackingMelodyLoop() {
@@ -1392,6 +1438,30 @@
     }
 
     function syncPianoAudioScheduler() {
+      // A user-loaded custom track (real song file) replaces the synth melody loop.
+      const wantCustomTrack = !!customAudio &&
+        appState.loggedIn &&
+        appState.activeTab === 'game' &&
+        appState.activeGame === 'piano' &&
+        appState.backingMusicEnabled &&
+        !appState.muted;
+
+      if (wantCustomTrack) {
+        stopBackingMelodyLoop();
+        try {
+          const playPromise = customAudio.play();
+          if (playPromise && typeof playPromise.catch === 'function') {
+            playPromise.catch(() => {});
+          }
+        } catch (e) {}
+        updatePianoAudioIndicator();
+        return;
+      }
+
+      if (customAudio && !customAudio.paused) {
+        try { customAudio.pause(); } catch (e) {}
+      }
+
       if (
         appState.loggedIn &&
         appState.activeTab === 'game' &&
@@ -1407,6 +1477,75 @@
         stopBackingMelodyLoop();
       }
       updatePianoAudioIndicator();
+    }
+
+    // Loads the user's own song file (e.g. an mp3 they own) as looping game music.
+    function loadCustomSong(input) {
+      const file = input.files && input.files[0];
+      if (!file) return;
+      try {
+        if (customAudio) {
+          try { customAudio.pause(); } catch (e) {}
+          try { URL.revokeObjectURL(customAudio.src); } catch (e) {}
+        }
+        customAudio = new Audio();
+        customAudio.src = URL.createObjectURL(file);
+        customAudio.loop = true;
+        customAudio.volume = 0.7;
+        customSongName = file.name;
+        const label = document.getElementById('customSongLabel');
+        if (label) label.textContent = `♪ ${file.name}`;
+        const clearBtn = document.getElementById('customSongClearBtn');
+        if (clearBtn) clearBtn.classList.remove('hidden');
+        syncPianoAudioScheduler();
+        showToast(`Playing: ${file.name}`);
+      } catch (e) {
+        showToast('Could not load that audio file.');
+      }
+      input.value = '';
+    }
+
+    // Plays one of the bundled royalty-free tracks (Kevin MacLeod, CC BY 4.0).
+    function loadPresetSong(select) {
+      const src = select.value;
+      if (!src) return;
+      try {
+        if (customAudio) {
+          try { customAudio.pause(); } catch (e) {}
+          try { URL.revokeObjectURL(customAudio.src); } catch (e) {}
+        }
+        customAudio = new Audio(src);
+        customAudio.loop = true;
+        customAudio.volume = 0.7;
+        const opt = select.options[select.selectedIndex];
+        customSongName = opt ? opt.textContent.trim() : 'Bundled track';
+        const label = document.getElementById('customSongLabel');
+        if (label) label.textContent = `♪ ${customSongName}`;
+        const clearBtn = document.getElementById('customSongClearBtn');
+        if (clearBtn) clearBtn.classList.remove('hidden');
+        syncPianoAudioScheduler();
+        showToast(`Playing: ${customSongName}`);
+      } catch (e) {
+        showToast('Could not load that track.');
+      }
+      select.value = '';
+    }
+
+    function clearCustomSong() {
+      if (customAudio) {
+        try { customAudio.pause(); } catch (e) {}
+        try { URL.revokeObjectURL(customAudio.src); } catch (e) {}
+        customAudio = null;
+      }
+      customSongName = '';
+      const preset = document.getElementById('presetSongSelect');
+      if (preset) preset.value = '';
+      const label = document.getElementById('customSongLabel');
+      if (label) label.textContent = '♪ Load your own song…';
+      const clearBtn = document.getElementById('customSongClearBtn');
+      if (clearBtn) clearBtn.classList.add('hidden');
+      syncPianoAudioScheduler();
+      showToast('Custom song cleared.');
     }
 
     function toggleBackingMelodyLoop() {
@@ -1956,87 +2095,136 @@
       renderAll();
     }
 
-    function tapPianoLane(laneIndex) {
+    function tapPianoLane(laneIndex, tapY) {
       unlockPianoAudio(false);
       if (laneIndex < 0 || laneIndex >= PIANO_LANES) return;
       pianoLaneFlash[laneIndex] = 1;
 
+      // A tap while idle (start screen / after game over) only starts the round.
+      // Never judge that tap — the fresh board is still off-screen, so evaluating
+      // it instantly killed the new round with "Wrong key" on the first press.
       if (!pianoRunning) {
         startPianoRound();
+        return;
       }
 
-      let feintIdx = -1;
-      let feintMaxY = -Infinity;
+      const hasY = typeof tapY === 'number' && isFinite(tapY);
+      const Y_TOLERANCE = 26;
+      const FORGIVENESS = 60;
+
+      let hitTile = null;
+      let hitFeint = false;
+      let hitTappedTile = false;
+      let lowestReal = null;
+      let feintInLane = false;
+
       for (let i = 0; i < pianoTiles.length; i++) {
         const t = pianoTiles[i];
-        if (t.isFeint && !t.tapped && t.lane === laneIndex && t.y > feintMaxY) {
-          feintMaxY = t.y;
-          feintIdx = i;
+        if (t.lane !== laneIndex) continue;
+        const underFinger = !hasY || (tapY >= t.y - Y_TOLERANCE && tapY <= t.y + t.h + Y_TOLERANCE);
+
+        if (t.isFeint) {
+          feintInLane = true;
+          if (underFinger) hitFeint = true;
+          continue;
         }
+        if (t.tapped) {
+          if (underFinger) hitTappedTile = true;
+          continue;
+        }
+        if (!lowestReal || t.y > lowestReal.y) lowestReal = t;
+        if (underFinger && (!hitTile || t.y > hitTile.y)) hitTile = t;
       }
 
-      let targetIdx = -1;
-      let maxY = -Infinity;
-      for (let i = 0; i < pianoTiles.length; i++) {
-        const t = pianoTiles[i];
-        if (!t.isFeint && !t.tapped && t.lane === laneIndex && t.y > maxY) {
-          maxY = t.y;
-          targetIdx = i;
-        }
+      // A tap that lands squarely on a real tile always counts — even when a
+      // shimmer feint shares the lane (the old rule killed correct taps here).
+      if (hitTile) {
+        scorePianoTile(hitTile, laneIndex);
+        return;
       }
 
-      if (feintIdx !== -1 && (targetIdx === -1 || feintMaxY > maxY)) {
+      // Tapping directly on a feint is the designed penalty.
+      if (hitFeint) {
         endPianoRound('Tapped shimmer feint');
         return;
       }
 
-      if (targetIdx !== -1) {
-        const tile = pianoTiles[targetIdx];
-        tile.tapped = true;
-        pianoScore += 1;
-        pianoCombo += 1;
-        document.getElementById('pianoScoreDisplay').textContent = String(pianoScore);
-
-        if (pianoScore > (appState.pianoBest || 0)) {
-          appState.pianoBest = pianoScore;
+      // Forgiving zone: finger slightly outside the tile but clearly aimed at it.
+      if (hasY && lowestReal && !hitFeint) {
+        const t = lowestReal;
+        if (tapY >= t.y - FORGIVENESS && tapY <= t.y + t.h + FORGIVENESS) {
+          scorePianoTile(t, laneIndex);
+          return;
         }
+      }
 
-        const notes = getCurrentSongNotes();
-        const noteName = notes[pianoNoteIndex % notes.length];
-        pianoNoteIndex = (pianoNoteIndex + 1) % notes.length;
-        const pitchBoost = Math.min(1.18, 0.96 + pianoCombo * 0.004);
-        playPianoNote(noteName, 0.34, 0.24 * pitchBoost);
+      // Tap landed on an already-cleared tile (double-tap / duplicate pointer
+      // event) — ignore it instead of ending the round.
+      if (hitTappedTile) return;
 
-        addRewardStep();
+      // Keyboard input (D F J K, no Y coordinate): judge by lane contents.
+      if (!hasY) {
+        if (lowestReal) {
+          scorePianoTile(lowestReal, laneIndex);
+          return;
+        }
+        if (feintInLane) {
+          endPianoRound('Tapped shimmer feint');
+          return;
+        }
+      }
 
-        const laneW = pianoCanvas.width / PIANO_LANES;
-        const comboTag = pianoCombo >= 5 ? ` • ${pianoCombo}x` : '';
-        pianoPopups.push({
-          text: `+0.00001 (${noteName})${comboTag}`,
-          x: laneIndex * laneW + laneW / 2,
-          y: Math.max(32, tile.y + tile.h / 2),
-          alpha: 1
-        });
-      } else if (pianoRunning) {
+      if (pianoRunning) {
         endPianoRound(`Wrong key (${PIANO_KEYS[laneIndex]})`);
       }
     }
 
-    function handlePianoPointer(clientX) {
+    function scorePianoTile(tile, laneIndex) {
+      tile.tapped = true;
+      pianoScore += 1;
+      pianoCombo += 1;
+      document.getElementById('pianoScoreDisplay').textContent = String(pianoScore);
+
+      if (pianoScore > (appState.pianoBest || 0)) {
+        appState.pianoBest = pianoScore;
+      }
+
+      const notes = getCurrentSongNotes();
+      const noteName = notes[pianoNoteIndex % notes.length];
+      pianoNoteIndex = (pianoNoteIndex + 1) % notes.length;
+      const pitchBoost = Math.min(1.18, 0.96 + pianoCombo * 0.004);
+      playPianoNote(noteName, 0.34, 0.24 * pitchBoost);
+
+      addRewardStep();
+
+      const laneW = pianoCanvas.width / PIANO_LANES;
+      const comboTag = pianoCombo >= 5 ? ` • ${pianoCombo}x` : '';
+      pianoPopups.push({
+        text: `+0.00001 (${noteName})${comboTag}`,
+        x: laneIndex * laneW + laneW / 2,
+        y: Math.max(32, tile.y + tile.h / 2),
+        alpha: 1
+      });
+    }
+
+    function handlePianoPointer(clientX, clientY) {
       const rect = pianoCanvas.getBoundingClientRect();
-      if (!rect.width) return;
+      if (!rect.width || !rect.height) return;
       const relX = Math.max(0, Math.min(rect.width - 1, clientX - rect.left));
       const laneIndex = Math.floor((relX / rect.width) * PIANO_LANES);
-      tapPianoLane(laneIndex);
+      const scaleY = pianoCanvas.height / rect.height;
+      const relY = (clientY - rect.top) * scaleY;
+      tapPianoLane(laneIndex, relY);
     }
 
     pianoCanvas.addEventListener('pointerdown', (e) => {
       e.preventDefault();
-      handlePianoPointer(e.clientX);
+      handlePianoPointer(e.clientX, e.clientY);
     });
 
     document.addEventListener('keydown', (e) => {
       if (!appState.loggedIn || appState.activeTab !== 'game' || appState.activeGame !== 'piano') return;
+      if (e.repeat) return; // holding a key must not fire extra taps
       const key = e.key.toUpperCase();
       const idx = PIANO_KEYS.indexOf(key);
       if (idx !== -1) {
