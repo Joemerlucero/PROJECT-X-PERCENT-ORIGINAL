@@ -1,4 +1,3 @@
-```html
 <!DOCTYPE html>
 <html lang="en" class="dark">
 <head>
@@ -1511,6 +1510,13 @@
     }
 
     // Loads the user's own song file (e.g. an mp3 they own) as looping game music.
+    // "Ako ang Bagyo" (SHEAN) artwork — piano tiles backdrop while that track is selected.
+    const BAGYO_TRACK_SRC = 'music/ako%20ang%20bagyo%20-%20SHEAN%20Wish%20107.5%20Bus.mp3';
+    const BAGYO_BG_SRC = 'images%20%2810%29.jpeg';
+    const bagyoBgImg = new Image();
+    bagyoBgImg.src = BAGYO_BG_SRC;
+    let pianoBgImg = null;
+
     function loadCustomSong(input) {
       const file = input.files && input.files[0];
       if (!file) return;
@@ -1524,6 +1530,7 @@
         customAudio.loop = true;
         customAudio.volume = 0.7;
         customSongName = file.name;
+        pianoBgImg = null;
         const label = document.getElementById('customSongLabel');
         if (label) label.textContent = `♪ ${file.name}`;
         const clearBtn = document.getElementById('customSongClearBtn');
@@ -1550,6 +1557,7 @@
         customAudio.volume = 0.7;
         const opt = select.options[select.selectedIndex];
         customSongName = opt ? opt.textContent.trim() : 'Bundled track';
+        pianoBgImg = (src === BAGYO_TRACK_SRC) ? bagyoBgImg : null;
         const label = document.getElementById('customSongLabel');
         if (label) label.textContent = `♪ ${customSongName}`;
         const clearBtn = document.getElementById('customSongClearBtn');
@@ -1569,6 +1577,7 @@
         customAudio = null;
       }
       customSongName = '';
+      pianoBgImg = null;
       defaultTrackLoaded = false;
       const preset = document.getElementById('presetSongSelect');
       if (preset) preset.value = '';
@@ -2340,6 +2349,24 @@
       pCtx.fillStyle = '#080A0E';
       pCtx.fillRect(0, 0, w, h);
 
+      // "Ako ang Bagyo" artwork backdrop — cover-fit to the canvas, veiled so tiles stay readable.
+      if (pianoBgImg && pianoBgImg.complete && pianoBgImg.naturalWidth > 0) {
+        const iw = pianoBgImg.naturalWidth;
+        const ih = pianoBgImg.naturalHeight;
+        const coverScale = Math.max(w / iw, h / ih);
+        const dw = iw * coverScale;
+        const dh = ih * coverScale;
+        pCtx.drawImage(pianoBgImg, (w - dw) / 2, (h - dh) / 2, dw, dh);
+        pCtx.fillStyle = 'rgba(8, 10, 14, 0.42)';
+        pCtx.fillRect(0, 0, w, h);
+        const veil = pCtx.createLinearGradient(0, 0, 0, h);
+        veil.addColorStop(0, 'rgba(8, 10, 14, 0.30)');
+        veil.addColorStop(0.55, 'rgba(8, 10, 14, 0.08)');
+        veil.addColorStop(1, 'rgba(8, 10, 14, 0.58)');
+        pCtx.fillStyle = veil;
+        pCtx.fillRect(0, 0, w, h);
+      }
+
       for (let l = 0; l < PIANO_LANES; l++) {
         const lx = l * laneW;
         if (pianoLaneFlash[l] > 0) {
@@ -2514,4 +2541,3 @@
   </script>
 </body>
 </html>
-```
