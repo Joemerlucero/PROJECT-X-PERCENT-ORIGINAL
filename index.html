@@ -536,20 +536,8 @@
             </div>
           </div>
 
-          <!-- Song Selector, Backing Melody Loop Toggle & Explicit Audio Unlock -->
+          <!-- Backing Music Toggle & Explicit Audio Unlock -->
           <div class="flex items-center gap-1.5">
-            <select
-              id="pianoSongSelect"
-              onchange="changePianoSong(this.value)"
-              aria-label="Select Song Melody"
-              class="flex-1 min-w-0 px-2.5 py-2 rounded-xl bg-obsidian-950/95 border border-champagne-300/35 text-xs font-semibold text-champagne-200 outline-none"
-            >
-              <option value="let_it_be">Let It Be</option>
-              <option value="river_flows">River Flows In You</option>
-              <option value="ode_to_joy">Ode to Joy</option>
-              <option value="fur_elise">Fur Elise</option>
-            </select>
-
             <button
               id="backingLoopBtn"
               type="button"
@@ -569,20 +557,24 @@
             </button>
           </div>
 
-          <!-- Bundled royalty-free tracks (Kevin MacLeod, CC BY 4.0) -->
+          <!-- Bundled tracks: vocal songs (ccMixter, CC BY) + Kevin MacLeod instrumentals (CC BY 4.0) -->
           <div class="space-y-1">
             <select
               id="presetSongSelect"
               onchange="loadPresetSong(this)"
               class="w-full px-2.5 py-2 rounded-xl bg-obsidian-950/95 border border-champagne-300/35 text-xs font-semibold text-champagne-200 cursor-pointer"
             >
-              <option value="">♪ Pick a bundled track…</option>
+              <option value="">♪ Pick a track…</option>
+              <option value="music/midnight-s-come.mp3">Midnight's Come — JeffSpeed68</option>
+              <option value="music/back-from-holidays.mp3">Back From Holidays — BOCrew</option>
+              <option value="music/reves-et-perspectives.mp3">Rêves et Perspectives — BOCrew</option>
+              <option value="music/into-the-night.mp3">Into the Night — Thespinwires</option>
               <option value="music/rising-game.mp3">Rising Game — Kevin MacLeod</option>
               <option value="music/willow_and_the_light.mp3">Willow and the Light — Kevin MacLeod</option>
               <option value="music/whimsy_groove.mp3">Whimsy Groove — Kevin MacLeod</option>
               <option value="music/when_the_wind_blows.mp3">When the Wind Blows — Kevin MacLeod</option>
             </select>
-            <p class="text-[9px] text-slate-500 leading-tight">Free tracks by Kevin MacLeod • incompetech.com • CC BY 4.0</p>
+            <p class="text-[9px] text-slate-500 leading-tight">Vocal tracks via ccMixter • CC BY • Instrumentals: Kevin MacLeod • incompetech.com • CC BY 4.0</p>
           </div>
 
           <!-- Custom Song: load your own music file (e.g. an mp3 you own) -->
@@ -1283,12 +1275,12 @@
       if (audioUnlocked && audioCtx && audioCtx.state === 'running') {
         btn.textContent = 'Audio Ready';
         btn.className = 'btn-obsidian px-2.5 py-2 text-[11px] text-emerald-400 shrink-0';
-        const loopState = appState.backingMusicEnabled ? 'Melody + Backing ON' : 'Tap-Note Melody ON';
+        const loopState = appState.backingMusicEnabled ? 'Backing Track ON' : 'Music OFF';
         status.textContent = lastNoteText ? `${loopState} • ${lastNoteText}` : `${songTitle} • ${loopState}`;
       } else {
         btn.textContent = 'Unlock Audio';
         btn.className = 'btn-champagne px-2.5 py-2 text-[11px] shrink-0';
-        status.textContent = 'Audio: Tap Unlock or any tile';
+        status.textContent = 'Audio: Tap Unlock to load music';
       }
     }
 
@@ -1301,9 +1293,11 @@
       if (ctx.state === 'suspended') {
         ctx.resume().then(() => {
           audioUnlocked = true;
+          ensurePianoSample();
           if (!appState.muted) {
-            playPianoNote('C5', 0.2);
+            playSampledNote(1.414, 0.4);
           }
+          ensureDefaultTrack();
           syncPianoAudioScheduler();
           updatePianoAudioIndicator('C5');
           if (showFeedback) showToast('Audio unlocked.');
@@ -1312,13 +1306,73 @@
         });
       } else {
         audioUnlocked = true;
+        ensurePianoSample();
         if (showFeedback && !appState.muted) {
-          playPianoNote('E5', 0.2);
+          playSampledNote(1.68, 0.4);
           showToast('Audio ready.');
         }
+        ensureDefaultTrack();
         syncPianoAudioScheduler();
         updatePianoAudioIndicator();
       }
+    }
+
+    // ---- Sampled felt-piano sound (replaces the old synth blips) ----
+    let pianoSampleBuf = null;
+    let pianoSampleTried = false;
+    let defaultTrackLoaded = false;
+    const PIANO_DEFAULT_TRACK = 'music/midnight-s-come.mp3';
+    const PIANO_LANE_RATES = [1.0, 1.19, 1.41, 1.68];
+
+    function ensurePianoSample() {
+      if (pianoSampleBuf || pianoSampleTried) return;
+      const ctx = getAudioContext();
+      if (!ctx) return;
+      pianoSampleTried = true;
+      try {
+        fetch('music/piano-note.wav')
+          .then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error('sample fetch failed'))))
+          .then((b) => ctx.decodeAudioData(b))
+          .then((buf) => { pianoSampleBuf = buf; })
+          .catch(() => {});
+      } catch (e) {}
+    }
+
+    // Plays the recorded felt-piano note, pitch-shifted per lane.
+    function playSampledNote(rate, gainPeak) {
+      const ctx = getAudioContext();
+      if (!ctx || !pianoSampleBuf || appState.muted) return false;
+      try {
+        const src = ctx.createBufferSource();
+        src.buffer = pianoSampleBuf;
+        src.playbackRate.value = rate;
+        const gain = ctx.createGain();
+        const now = ctx.currentTime;
+        gain.gain.setValueAtTime(Math.max(0.02, gainPeak), now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 1.4 / rate);
+        src.connect(gain);
+        gain.connect(ctx.destination);
+        src.start(now);
+        return true;
+      } catch (e) {
+        return false;
+      }
+    }
+
+    // Auto-loads the default vocal track so music plays without the old synth melody.
+    function ensureDefaultTrack() {
+      if (customAudio || defaultTrackLoaded || appState.muted) return;
+      defaultTrackLoaded = true;
+      try {
+        customAudio = new Audio(PIANO_DEFAULT_TRACK);
+        customAudio.loop = true;
+        customAudio.volume = 0.7;
+        customSongName = "Midnight's Come — JeffSpeed68";
+        const label = document.getElementById('customSongLabel');
+        if (label) label.textContent = `♪ ${customSongName}`;
+        const clearBtn = document.getElementById('customSongClearBtn');
+        if (clearBtn) clearBtn.classList.remove('hidden');
+      } catch (e) {}
     }
 
     // Plays a synthesized piano note with warm lowpass envelope via Web Audio API
@@ -1408,37 +1462,13 @@
     }
 
     function startBackingMelodyLoop() {
+      // The old synth melody loop has been removed — background music now comes
+      // only from real MP3 tracks (see ensureDefaultTrack / presetSongSelect).
       stopBackingMelodyLoop();
-      if (!appState.loggedIn || appState.activeTab !== 'game' || appState.activeGame !== 'piano') return;
-      if (!appState.backingMusicEnabled || appState.muted) return;
-      if (!audioUnlocked || !audioCtx || audioCtx.state !== 'running') return;
-
-      const song = PIANO_SONGS[appState.pianoSong] || PIANO_SONGS.let_it_be;
-      const speedMult = getPianoSpeedMultiplier();
-      const intervalMs = Math.max(210, Math.round((song.tempoMs || 400) / Math.min(1.65, speedMult)));
-
-      backingTimer = setInterval(() => {
-        if (!appState.loggedIn || appState.activeTab !== 'game' || appState.activeGame !== 'piano') {
-          stopBackingMelodyLoop();
-          return;
-        }
-        if (!appState.backingMusicEnabled || appState.muted || !audioCtx || audioCtx.state !== 'running') {
-          return;
-        }
-        const activeSong = PIANO_SONGS[appState.pianoSong] || PIANO_SONGS.let_it_be;
-        const melodyNote = activeSong.notes[backingStepIndex % activeSong.notes.length];
-        playPianoNote(melodyNote, (intervalMs / 1000) * 0.85, 0.085);
-
-        if (backingStepIndex % 2 === 0 && activeSong.bass && activeSong.bass.length > 0) {
-          const bassNote = activeSong.bass[Math.floor(backingStepIndex / 2) % activeSong.bass.length];
-          playPianoNote(bassNote, (intervalMs / 1000) * 1.4, 0.07);
-        }
-        backingStepIndex = (backingStepIndex + 1) % activeSong.notes.length;
-      }, intervalMs);
     }
 
     function syncPianoAudioScheduler() {
-      // A user-loaded custom track (real song file) replaces the synth melody loop.
+      // Background music is always a real MP3 track (loaded song or default vocal track).
       const wantCustomTrack = !!customAudio &&
         appState.loggedIn &&
         appState.activeTab === 'game' &&
@@ -1538,6 +1568,7 @@
         customAudio = null;
       }
       customSongName = '';
+      defaultTrackLoaded = false;
       const preset = document.getElementById('presetSongSelect');
       if (preset) preset.value = '';
       const label = document.getElementById('customSongLabel');
@@ -1556,7 +1587,7 @@
       saveAppState();
       syncPianoAudioScheduler();
       renderAll();
-      showToast(appState.backingMusicEnabled ? 'Background melody ON.' : 'Background melody OFF.');
+      showToast(appState.backingMusicEnabled ? 'Background music ON.' : 'Background music OFF.');
     }
 
     function toggleGameMute() {
@@ -2193,7 +2224,11 @@
       const noteName = notes[pianoNoteIndex % notes.length];
       pianoNoteIndex = (pianoNoteIndex + 1) % notes.length;
       const pitchBoost = Math.min(1.18, 0.96 + pianoCombo * 0.004);
-      playPianoNote(noteName, 0.34, 0.24 * pitchBoost);
+      // Real felt-piano sample pitched per lane (old synth blips removed).
+      ensurePianoSample();
+      if (!playSampledNote(PIANO_LANE_RATES[laneIndex % PIANO_LANE_RATES.length], 0.5 * pitchBoost)) {
+        playPianoNote(noteName, 0.34, 0.24 * pitchBoost);
+      }
 
       addRewardStep();
 
