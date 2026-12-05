@@ -1960,6 +1960,9 @@
     let pianoNoteIndex = 0;
     let pianoLaneFlash = [0, 0, 0, 0];
     let pianoPopups = [];
+    let pianoEffects = [];
+    let pianoLastFxType = '';
+    let pianoLaneHue = [38, 38, 38, 38];
     let pianoPrevTime = null;
     let pianoPulseTick = 0;
     let pianoLastTierName = '';
@@ -2097,6 +2100,9 @@
       pianoOver = false;
       pianoReason = '';
       pianoPopups = [];
+      pianoEffects = [];
+      pianoLastFxType = '';
+      pianoLaneHue = [38, 38, 38, 38];
       pianoLastTierName = 'Easy';
       pianoPrevTime = performance.now();
 
@@ -2140,6 +2146,7 @@
       unlockPianoAudio(false);
       if (laneIndex < 0 || laneIndex >= PIANO_LANES) return;
       pianoLaneFlash[laneIndex] = 1;
+      pianoLaneHue[laneIndex] = Math.floor(Math.random() * 360);
 
       // A tap while idle (start screen / after game over) only starts the round.
       // Never judge that tap — the fresh board is still off-screen, so evaluating
@@ -2220,6 +2227,73 @@
       }
     }
 
+    // Varied, colorful tap feedback — every hit picks a different effect style.
+    function spawnPianoTapEffect(x, y, combo) {
+      const styles = ['ring', 'spark', 'stars', 'emoji', 'notes', 'confetti'];
+      let style = styles[Math.floor(Math.random() * styles.length)];
+      if (style === pianoLastFxType && Math.random() < 0.7) {
+        style = styles[(styles.indexOf(style) + 1 + Math.floor(Math.random() * (styles.length - 1))) % styles.length];
+      }
+      pianoLastFxType = style;
+
+      const hue = Math.floor(Math.random() * 360);
+      const fx = { style, x, y, life: 1, hue, parts: [], combo };
+      const big = combo >= 10 ? 1.35 : 1;
+
+      if (style === 'ring') {
+        fx.maxR = (34 + Math.random() * 26) * big;
+      } else if (style === 'spark' || style === 'confetti') {
+        const count = style === 'spark' ? 10 + Math.floor(Math.random() * 6) : 12 + Math.floor(Math.random() * 8);
+        for (let i = 0; i < count; i++) {
+          const ang = (Math.PI * 2 * i) / count + Math.random() * 0.5;
+          const spd = (1.6 + Math.random() * 3.2) * big;
+          fx.parts.push({
+            vx: Math.cos(ang) * spd,
+            vy: Math.sin(ang) * spd - 1.4,
+            rot: Math.random() * Math.PI,
+            vr: (Math.random() - 0.5) * 0.3,
+            size: style === 'confetti' ? 4 + Math.random() * 5 : 2 + Math.random() * 3,
+            hue: (hue + Math.floor(Math.random() * 90) - 45 + 360) % 360,
+            life: 1
+          });
+        }
+      } else if (style === 'stars' || style === 'emoji') {
+        const glyphs = style === 'stars'
+          ? ['★', '✦', '✧', '⭐']
+          : ['🎁', '🎀', '🎉', '💖', '🎵', '✨', '🩷', '🏆'];
+        const count = 3 + Math.floor(Math.random() * 3);
+        for (let i = 0; i < count; i++) {
+          fx.parts.push({
+            glyph: glyphs[Math.floor(Math.random() * glyphs.length)],
+            vx: (Math.random() - 0.5) * 2.4,
+            vy: -1.2 - Math.random() * 2.2,
+            size: (style === 'emoji' ? 15 : 12) + Math.random() * 9,
+            rot: (Math.random() - 0.5) * 0.7,
+            vr: (Math.random() - 0.5) * 0.08,
+            life: 1
+          });
+        }
+      } else if (style === 'notes') {
+        const glyphs = ['♪', '♫', '♬', '♩', '♭'];
+        const count = 3 + Math.floor(Math.random() * 3);
+        for (let i = 0; i < count; i++) {
+          fx.parts.push({
+            glyph: glyphs[Math.floor(Math.random() * glyphs.length)],
+            vx: (Math.random() - 0.5) * 1.8,
+            vy: -1.6 - Math.random() * 2,
+            size: 13 + Math.random() * 10,
+            rot: (Math.random() - 0.5) * 0.5,
+            vr: (Math.random() - 0.5) * 0.05,
+            hue: (hue + Math.floor(Math.random() * 120)) % 360,
+            life: 1
+          });
+        }
+      }
+
+      pianoEffects.push(fx);
+      if (pianoEffects.length > 26) pianoEffects.splice(0, pianoEffects.length - 26);
+    }
+
     function scorePianoTile(tile, laneIndex) {
       tile.tapped = true;
       pianoScore += 1;
@@ -2243,6 +2317,32 @@
         y: Math.max(32, tile.y + tile.h / 2),
         alpha: 1
       });
+
+      spawnPianoTapEffect(
+        laneIndex * laneW + laneW / 2,
+        Math.max(30, tile.y + tile.h / 2),
+        pianoCombo
+      );
+
+      // Combo milestone shower — extra celebratory burst every 10 combo.
+      if (pianoCombo > 0 && pianoCombo % 10 === 0) {
+        for (let k = 0; k < 3; k++) {
+          setTimeout(() => {
+            if (!pianoRunning) return;
+            spawnPianoTapEffect(
+              laneIndex * laneW + laneW / 2 + (Math.random() - 0.5) * laneW,
+              Math.max(30, tile.y + tile.h / 2) + (Math.random() - 0.5) * 40,
+              pianoCombo
+            );
+          }, k * 90);
+        }
+        pianoPopups.push({
+          text: `COMBO ${pianoCombo}x 🎁`,
+          x: laneIndex * laneW + laneW / 2,
+          y: Math.max(56, tile.y + tile.h / 2 - 22),
+          alpha: 1
+        });
+      }
     }
 
     function handlePianoPointer(clientX, clientY) {
@@ -2285,6 +2385,29 @@
         pop.y -= 1.05 * stepScale;
         pop.alpha -= 0.024 * stepScale;
         if (pop.alpha <= 0) pianoPopups.splice(i, 1);
+      }
+
+      for (let i = pianoEffects.length - 1; i >= 0; i--) {
+        const fx = pianoEffects[i];
+        if (fx.style === 'ring') {
+          fx.life -= 0.035 * stepScale;
+        } else {
+          fx.life -= (fx.style === 'spark' || fx.style === 'confetti' ? 0.03 : 0.018) * stepScale;
+          for (const p of fx.parts) {
+            p.x = (p.x || 0) + p.vx * stepScale;
+            p.y = (p.y || 0) + p.vy * stepScale;
+            if (fx.style === 'spark' || fx.style === 'confetti') {
+              p.vy += 0.11 * stepScale; // gravity
+              p.vx *= 0.985;
+              p.rot += p.vr * stepScale;
+            } else {
+              p.x += Math.sin((p.y || 0) * 0.08) * 0.4 * stepScale; // gentle sway
+              p.rot += (p.vr || 0) * stepScale;
+            }
+            p.life = fx.life;
+          }
+        }
+        if (fx.life <= 0) pianoEffects.splice(i, 1);
       }
 
       if (!pianoRunning || stepScale <= 0) return;
@@ -2370,7 +2493,7 @@
       for (let l = 0; l < PIANO_LANES; l++) {
         const lx = l * laneW;
         if (pianoLaneFlash[l] > 0) {
-          pCtx.fillStyle = `rgba(212, 175, 55, ${pianoLaneFlash[l] * 0.2})`;
+          pCtx.fillStyle = `hsla(${pianoLaneHue[l]}, 90%, 62%, ${pianoLaneFlash[l] * 0.28})`;
           pCtx.fillRect(lx, 0, laneW, h);
         }
         pCtx.strokeStyle = 'rgba(212, 175, 55, 0.16)';
@@ -2470,6 +2593,60 @@
         pCtx.textAlign = 'center';
         pCtx.fillStyle = `rgba(52, 211, 153, ${Math.max(0, pop.alpha)})`;
         pCtx.fillText(pop.text, pop.x, pop.y);
+        pCtx.restore();
+      }
+
+      for (let i = 0; i < pianoEffects.length; i++) {
+        const fx = pianoEffects[i];
+        const a = Math.max(0, Math.min(1, fx.life));
+        pCtx.save();
+        if (fx.style === 'ring') {
+          const progress = 1 - a;
+          const r = 8 + progress * fx.maxR;
+          pCtx.globalAlpha = a * 0.85;
+          pCtx.strokeStyle = `hsl(${fx.hue}, 92%, 66%)`;
+          pCtx.lineWidth = 3.5 * a + 0.5;
+          pCtx.beginPath();
+          pCtx.arc(fx.x, fx.y, r, 0, Math.PI * 2);
+          pCtx.stroke();
+          pCtx.globalAlpha = a * 0.4;
+          pCtx.strokeStyle = `hsl(${(fx.hue + 40) % 360}, 95%, 78%)`;
+          pCtx.lineWidth = 1.5 * a;
+          pCtx.beginPath();
+          pCtx.arc(fx.x, fx.y, r * 0.62, 0, Math.PI * 2);
+          pCtx.stroke();
+        } else if (fx.style === 'spark' || fx.style === 'confetti') {
+          for (const p of fx.parts) {
+            pCtx.save();
+            pCtx.globalAlpha = Math.max(0, a);
+            pCtx.translate(fx.x + p.x, fx.y + p.y);
+            pCtx.rotate(p.rot || 0);
+            if (fx.style === 'confetti') {
+              pCtx.fillStyle = `hsl(${p.hue}, 90%, 62%)`;
+              pCtx.fillRect(-p.size / 2, -p.size / 4, p.size, p.size / 2);
+            } else {
+              pCtx.fillStyle = `hsl(${p.hue}, 95%, 70%)`;
+              pCtx.beginPath();
+              pCtx.arc(0, 0, p.size, 0, Math.PI * 2);
+              pCtx.fill();
+            }
+            pCtx.restore();
+          }
+        } else {
+          for (const p of fx.parts) {
+            pCtx.save();
+            pCtx.globalAlpha = Math.max(0, Math.min(1, a * 1.3));
+            pCtx.translate(fx.x + p.x, (fx.y + p.y) - (1 - a) * 26);
+            pCtx.rotate(p.rot || 0);
+            pCtx.font = `700 ${p.size}px "Plus Jakarta Sans", sans-serif`;
+            pCtx.textAlign = 'center';
+            pCtx.fillStyle = fx.style === 'notes'
+              ? `hsl(${p.hue}, 92%, 68%)`
+              : (fx.style === 'stars' ? `hsl(${fx.hue}, 95%, 72%)` : '#fff');
+            pCtx.fillText(p.glyph, 0, 0);
+            pCtx.restore();
+          }
+        }
         pCtx.restore();
       }
 
