@@ -763,7 +763,7 @@
     // =========================================================================
     // 1. PERFUME BACKGROUND IMAGE WITH OBSIDIAN OVERLAY & FALLBACK
     // =========================================================================
-    const PERFUME_BG_URL = './GEHLEE%20-%20Closer.jpeg';
+    const PERFUME_BG_URL = 'https://images.unsplash.com/photo-1541643600914-78b084683601?auto=format&fit=crop&w=900&q=80';
     const FLAPPY_OUT_AD_URL = 'https://asiafilm.org/4/66f88c2542463f70593c9b445d836460';
 
     // Loads external perfume photography safely and keeps pure obsidian fallback on failure
@@ -1369,6 +1369,7 @@
         customAudio.loop = true;
         customAudio.volume = 0.7;
         customSongName = 'GEHLEE — Closer';
+        pianoBgImg = gehleeBgImg;
         const label = document.getElementById('customSongLabel');
         if (label) label.textContent = `♪ ${customSongName}`;
         const clearBtn = document.getElementById('customSongClearBtn');
@@ -1511,7 +1512,11 @@
     }
 
     // Loads the user's own song file (e.g. an mp3 they own) as looping game music.
-    // "Ako ang Bagyo" (SHEAN) artwork — piano tiles backdrop while that track is selected.
+    // Track artwork is drawn behind the tiles, never on the app-wide shell.
+    const GEHLEE_TRACK_SRC = PIANO_DEFAULT_TRACK;
+    const GEHLEE_BG_SRC = './GEHLEE%20-%20Closer.jpeg';
+    const gehleeBgImg = new Image();
+    gehleeBgImg.src = GEHLEE_BG_SRC;
     const BAGYO_TRACK_SRC = 'music/ako%20ang%20bagyo%20-%20SHEAN%20Wish%20107.5%20Bus.mp3';
     const BAGYO_BG_SRC = 'images%20%2810%29.jpeg';
     const bagyoBgImg = new Image();
@@ -1558,7 +1563,11 @@
         customAudio.volume = 0.7;
         const opt = select.options[select.selectedIndex];
         customSongName = opt ? opt.textContent.trim() : 'Bundled track';
-        pianoBgImg = (src === BAGYO_TRACK_SRC) ? bagyoBgImg : null;
+        pianoBgImg = src === GEHLEE_TRACK_SRC
+          ? gehleeBgImg
+          : src === BAGYO_TRACK_SRC
+            ? bagyoBgImg
+            : null;
         const label = document.getElementById('customSongLabel');
         if (label) label.textContent = `♪ ${customSongName}`;
         const clearBtn = document.getElementById('customSongClearBtn');
@@ -2473,7 +2482,7 @@
       pCtx.fillStyle = '#080A0E';
       pCtx.fillRect(0, 0, w, h);
 
-      // "Ako ang Bagyo" artwork backdrop — cover-fit to the canvas, veiled so tiles stay readable.
+      // Selected track artwork backdrop — cover-fit to the canvas and veiled for tile contrast.
       if (pianoBgImg && pianoBgImg.complete && pianoBgImg.naturalWidth > 0) {
         const iw = pianoBgImg.naturalWidth;
         const ih = pianoBgImg.naturalHeight;
