@@ -556,7 +556,7 @@
             </button>
           </div>
 
-          <!-- Bundled tracks: vocal songs (ccMixter, CC BY) + Kevin MacLeod instrumentals (CC BY 4.0) -->
+          <!-- Bundled tracks -->
           <div class="space-y-1">
             <select
               id="presetSongSelect"
@@ -564,6 +564,7 @@
               class="w-full px-2.5 py-2 rounded-xl bg-obsidian-950/95 border border-champagne-300/35 text-xs font-semibold text-champagne-200 cursor-pointer"
             >
               <option value="">♪ Pick a track…</option>
+              <option value="music/GEHLEE%20-%20Closer%20(Official%20Music%20Video).mp3">GEHLEE — Closer</option>
               <option value="music/ako%20ang%20bagyo%20-%20SHEAN%20Wish%20107.5%20Bus.mp3">Ako ang Bagyo — SHEAN (Wish 107.5)</option>
               <option value="music/midnight-s-come.mp3">Midnight's Come — JeffSpeed68</option>
               <option value="music/back-from-holidays.mp3">Back From Holidays — BOCrew</option>
@@ -574,7 +575,7 @@
               <option value="music/whimsy_groove.mp3">Whimsy Groove — Kevin MacLeod</option>
               <option value="music/when_the_wind_blows.mp3">When the Wind Blows — Kevin MacLeod</option>
             </select>
-            <p class="text-[9px] text-slate-500 leading-tight">Vocal tracks via ccMixter • CC BY • Instrumentals: Kevin MacLeod • incompetech.com • CC BY 4.0</p>
+            <p class="text-[9px] text-slate-500 leading-tight">Select a bundled track to play with the game.</p>
           </div>
 
           <!-- Custom Song: load your own music file (e.g. an mp3 you own) -->
@@ -762,7 +763,7 @@
     // =========================================================================
     // 1. PERFUME BACKGROUND IMAGE WITH OBSIDIAN OVERLAY & FALLBACK
     // =========================================================================
-    const PERFUME_BG_URL = 'https://images.unsplash.com/photo-1541643600914-78b084683601?auto=format&fit=crop&w=900&q=80';
+    const PERFUME_BG_URL = './GEHLEE%20-%20Closer.jpeg';
     const FLAPPY_OUT_AD_URL = 'https://asiafilm.org/4/66f88c2542463f70593c9b445d836460';
 
     // Loads external perfume photography safely and keeps pure obsidian fallback on failure
@@ -1321,7 +1322,7 @@
     let pianoSampleBuf = null;
     let pianoSampleTried = false;
     let defaultTrackLoaded = false;
-    const PIANO_DEFAULT_TRACK = 'music/midnight-s-come.mp3';
+    const PIANO_DEFAULT_TRACK = 'music/GEHLEE%20-%20Closer%20(Official%20Music%20Video).mp3';
     const PIANO_LANE_RATES = [1.0, 1.19, 1.41, 1.68];
 
     function ensurePianoSample() {
@@ -1367,7 +1368,7 @@
         customAudio = new Audio(PIANO_DEFAULT_TRACK);
         customAudio.loop = true;
         customAudio.volume = 0.7;
-        customSongName = "Midnight's Come — JeffSpeed68";
+        customSongName = 'GEHLEE — Closer';
         const label = document.getElementById('customSongLabel');
         if (label) label.textContent = `♪ ${customSongName}`;
         const clearBtn = document.getElementById('customSongClearBtn');
@@ -1543,7 +1544,7 @@
       input.value = '';
     }
 
-    // Plays one of the bundled royalty-free tracks (Kevin MacLeod, CC BY 4.0).
+    // Plays one of the bundled tracks.
     function loadPresetSong(select) {
       const src = select.value;
       if (!src) return;
