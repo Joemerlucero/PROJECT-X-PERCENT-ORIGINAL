@@ -101,6 +101,126 @@
         var(--perfume-bg-url);
     }
 
+    .portrait-shell.game-mode {
+      position: fixed;
+      inset: 0;
+      z-index: 40;
+      width: 100%;
+      max-width: none;
+      height: 100dvh;
+      min-height: 0;
+      padding: 0;
+      overflow: hidden;
+      background: var(--bg-obsidian);
+    }
+
+    .game-mode #dashboardPage {
+      height: 100%;
+      min-height: 0;
+      margin: 0;
+    }
+
+    .game-mode #dashboardPage > header,
+    .game-mode #balanceBar,
+    .game-mode #primaryNav,
+    .game-mode #adBannerCard {
+      display: none;
+    }
+
+    .game-mode #arcadeRoadmap {
+      display: none;
+    }
+
+    .game-mode #view-game.game-fullscreen {
+      position: fixed;
+      inset: 0;
+      z-index: 60;
+      display: flex !important;
+      flex-direction: column;
+      gap: 6px;
+      width: 100vw;
+      height: 100dvh;
+      margin: 0;
+      padding: max(6px, env(safe-area-inset-top)) max(8px, env(safe-area-inset-right)) max(6px, env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left));
+      overflow: hidden;
+      background:
+        radial-gradient(circle at 50% -10%, rgba(212, 175, 55, 0.13), transparent 45%),
+        var(--bg-obsidian);
+    }
+
+    .game-mode #view-game.game-fullscreen > * {
+      margin-top: 0;
+    }
+
+    #gameFullscreenBar {
+      flex: 0 0 auto;
+      min-height: 38px;
+    }
+
+    #gameFullscreenBar #gameBalanceDisplay {
+      max-width: 34vw;
+    }
+
+    .game-mode #view-game.game-fullscreen > #panel-flappy:not(.hidden),
+    .game-mode #view-game.game-fullscreen > #panel-piano:not(.hidden) {
+      display: flex;
+      flex: 1 1 0;
+      flex-direction: column;
+      gap: 6px;
+      min-height: 0;
+      overflow: hidden;
+      padding: 8px;
+      border-radius: 12px;
+    }
+
+    .game-mode #panel-flappy > *,
+    .game-mode #panel-piano > * {
+      margin-top: 0;
+    }
+
+    .game-mode #panel-flappy > div:first-child,
+    .game-mode #panel-flappy > div:last-child,
+    .game-mode #panel-piano > div:first-child,
+    .game-mode #panel-piano > #pianoAudioButtons,
+    .game-mode #panel-piano > #pianoTempoMeter,
+    .game-mode #panel-piano > #pianoLegend,
+    .game-mode #panel-piano > #pianoAudioStatus {
+      flex: 0 0 auto;
+    }
+
+    .game-mode #panel-flappy > canvas,
+    .game-mode #panel-piano > canvas {
+      flex: 1 1 0;
+      width: 100%;
+      height: 1px;
+      min-height: 0;
+      border-radius: 9px;
+    }
+
+    .game-mode #panel-piano > #pianoTrackPicker,
+    .game-mode #panel-piano > #pianoCustomTrack,
+    .game-mode #panel-piano > #pianoAudioStatus,
+    .game-mode #panel-piano > #pianoLegend {
+      display: none;
+    }
+
+    @media (orientation: portrait) {
+      .game-mode #view-game.game-fullscreen::after {
+        position: fixed;
+        right: 8px;
+        bottom: max(8px, env(safe-area-inset-bottom));
+        z-index: 2;
+        padding: 5px 8px;
+        border: 1px solid rgba(232, 207, 160, 0.4);
+        border-radius: 999px;
+        background: rgba(11, 13, 16, 0.82);
+        color: #E8CFA0;
+        content: "Rotate your phone for landscape";
+        font-size: 10px;
+        pointer-events: none;
+      }
+    }
+
     .portrait-shell > * {
       position: relative;
       z-index: 2;
@@ -348,7 +468,7 @@
       </header>
 
       <!-- Micro-Balance & Withdraw Bar -->
-      <section class="lux-card p-3.5">
+      <section id="balanceBar" class="lux-card p-3.5">
         <div class="flex items-center justify-between gap-2">
           <div class="min-w-0">
             <div class="text-[10px] font-semibold uppercase tracking-[0.18em] text-slate-400">
@@ -371,7 +491,7 @@
       </section>
 
       <!-- Single 2x2 Navigation Grid -->
-      <nav aria-label="Primary Sections" class="grid grid-cols-2 gap-2.5">
+      <nav id="primaryNav" aria-label="Primary Sections" class="grid grid-cols-2 gap-2.5">
         <button id="nav-shop" type="button" onclick="selectView('shop')" class="nav-tile active">
           <span class="text-[10px] font-semibold uppercase tracking-widest text-champagne-300">Catalog</span>
           <span class="font-editorial text-lg font-bold text-white leading-tight">Shop</span>
@@ -394,7 +514,7 @@
       </nav>
 
       <!-- Clean Mobile Banner Slot (320x50 responsive container directly below 2x2 grid) -->
-      <div class="lux-card px-2 py-1.5 w-full max-w-full overflow-hidden">
+      <div id="adBannerCard" class="lux-card px-2 py-1.5 w-full max-w-full overflow-hidden">
         <div id="adsterraBannerSlot" class="w-full max-w-[320px] h-[50px] mx-auto overflow-hidden rounded-lg bg-obsidian-950/75 border border-champagne-300/15 flex items-center justify-center">
           <script>
             atOptions = {
@@ -464,6 +584,16 @@
 
       <!-- ==================== VIEW 2: PLAY & EARN (Flappy Bird + Escalating Piano Tiles Switcher) ==================== -->
       <section id="view-game" class="hidden space-y-3">
+        <div id="gameFullscreenBar" class="lux-card px-2 py-1.5 flex items-center justify-between gap-2">
+          <button type="button" onclick="exitGameFullscreen()" class="btn-obsidian px-3 py-2 text-xs shrink-0" aria-label="Back to dashboard">
+            ← Back
+          </button>
+          <div class="min-w-0 text-right">
+            <div class="text-[8px] uppercase tracking-wider text-slate-400">Balance</div>
+            <div id="gameBalanceDisplay" class="font-editorial text-sm font-bold text-champagne-300 tabular-nums-strict truncate">₱0</div>
+          </div>
+        </div>
+
         <!-- Game Switcher & Sound Mute Toggle -->
         <div class="lux-card p-2.5 flex items-center justify-between gap-2">
           <div class="grid grid-cols-2 gap-2 flex-1">
@@ -536,7 +666,7 @@
           </div>
 
           <!-- Backing Music Toggle & Explicit Audio Unlock -->
-          <div class="flex items-center gap-1.5">
+          <div id="pianoAudioButtons" class="flex items-center gap-1.5">
             <button
               id="backingLoopBtn"
               type="button"
@@ -557,7 +687,7 @@
           </div>
 
           <!-- Bundled tracks -->
-          <div class="space-y-1">
+          <div id="pianoTrackPicker" class="space-y-1">
             <select
               id="presetSongSelect"
               onchange="loadPresetSong(this)"
@@ -571,7 +701,7 @@
           </div>
 
           <!-- Custom Song: load your own music file (e.g. an mp3 you own) -->
-          <div class="flex items-center gap-1.5">
+          <div id="pianoCustomTrack" class="flex items-center gap-1.5">
             <label
               class="flex-1 min-w-0 flex items-center gap-1.5 px-2.5 py-2 rounded-xl bg-obsidian-950/95 border border-champagne-300/35 text-xs font-semibold text-champagne-200 cursor-pointer truncate hover:border-champagne-300/60 transition"
             >
@@ -595,7 +725,7 @@
           </div>
 
           <!-- Speed & Escalation Meter Bar -->
-          <div class="space-y-1">
+          <div id="pianoTempoMeter" class="space-y-1">
             <div class="flex items-center justify-between text-[10px] text-slate-400">
               <span>Tempo &amp; Pattern Escalation</span>
               <span id="pianoTempoLabel" class="text-champagne-300 font-semibold tabular-nums-strict">1.00x • Easy</span>
@@ -617,7 +747,7 @@
           </div>
 
           <!-- Legend for Varied Tiles & Shimmer Feints -->
-          <div class="flex flex-wrap items-center justify-between gap-2 text-[10px] text-slate-400 pt-0.5">
+          <div id="pianoLegend" class="flex flex-wrap items-center justify-between gap-2 text-[10px] text-slate-400 pt-0.5">
             <span>Best: <strong id="pianoBestDisplay" class="text-champagne-300 tabular-nums-strict">0</strong></span>
             <span class="flex items-center gap-2">
               <span class="inline-flex items-center gap-1">
@@ -637,7 +767,7 @@
         </div>
 
         <!-- Always Visible Below Active Game Stage -->
-        <div class="lux-card px-4 py-3 flex items-center justify-between border border-champagne-300/20">
+        <div id="arcadeRoadmap" class="lux-card px-4 py-3 flex items-center justify-between border border-champagne-300/20">
           <div>
             <div class="text-[10px] font-semibold uppercase tracking-[0.2em] text-champagne-300">
               Arcade Roadmap
@@ -1017,8 +1147,53 @@
       renderAll();
     }
 
+    function enterGameFullscreen() {
+      const root = document.getElementById('appRoot');
+      const requestFullscreen = root.requestFullscreen || root.webkitRequestFullscreen;
+      const lockLandscape = () => {
+        if (screen.orientation && typeof screen.orientation.lock === 'function') {
+          screen.orientation.lock('landscape').catch(() => {
+            if (window.matchMedia('(orientation: portrait)').matches) {
+              showToast('Rotate your phone to landscape for the best view.');
+            }
+          });
+        } else if (window.matchMedia('(orientation: portrait)').matches) {
+          showToast('Rotate your phone to landscape for the best view.');
+        }
+      };
+
+      if (document.fullscreenElement === root || document.webkitFullscreenElement === root) {
+        lockLandscape();
+      } else if (typeof requestFullscreen === 'function') {
+        Promise.resolve(requestFullscreen.call(root)).then(lockLandscape).catch(() => {
+          if (window.matchMedia('(orientation: portrait)').matches) {
+            showToast('Rotate your phone to landscape for the best view.');
+          }
+        });
+      } else if (window.matchMedia('(orientation: portrait)').matches) {
+        showToast('Rotate your phone to landscape for the best view.');
+      }
+    }
+
+    function leaveGameFullscreen() {
+      if (screen.orientation && typeof screen.orientation.unlock === 'function') {
+        screen.orientation.unlock();
+      }
+      const exitFullscreen = document.exitFullscreen || document.webkitExitFullscreen;
+      if ((document.fullscreenElement || document.webkitFullscreenElement) && typeof exitFullscreen === 'function') {
+        Promise.resolve(exitFullscreen.call(document)).catch(() => {
+          showToast('Could not exit browser fullscreen. Use your browser controls.');
+        });
+      }
+    }
+
+    function exitGameFullscreen() {
+      selectView('shop');
+    }
+
     function selectView(tabName) {
       if (tabName !== 'game') {
+        leaveGameFullscreen();
         flappyRunning = false;
         pianoRunning = false;
         stopBackingMelodyLoop();
@@ -1035,6 +1210,7 @@
         flappyPrevTime = performance.now();
         pianoPrevTime = performance.now();
         syncPianoAudioScheduler();
+        enterGameFullscreen();
       }
     }
 
@@ -1131,7 +1307,12 @@
 
       const formattedBal = formatMicroBalance(appState.balancePhp);
       document.getElementById('balanceDisplay').textContent = formattedBal;
+      document.getElementById('gameBalanceDisplay').textContent = formattedBal;
       document.getElementById('modalBalanceText').textContent = formattedBal;
+
+      const gameMode = appState.loggedIn && appState.activeTab === 'game';
+      document.getElementById('appRoot').classList.toggle('game-mode', gameMode);
+      document.getElementById('view-game').classList.toggle('game-fullscreen', gameMode);
 
       document.getElementById('flappyBestDisplay').textContent = String(appState.flappyBest || 0);
       document.getElementById('pianoBestDisplay').textContent = String(appState.pianoBest || 0);
@@ -1700,7 +1881,7 @@
       try {
         const rect = flappyCanvas.getBoundingClientRect();
         const w = Math.max(280, Math.round(rect.width || 390));
-        const h = Math.max(250, Math.round(rect.height || 316));
+        const h = Math.max(180, Math.round(rect.height || 316));
         if (flappyCanvas.width !== w || flappyCanvas.height !== h) {
           const oldW = flappyCanvas.width || w;
           flappyCanvas.width = w;
@@ -2026,7 +2207,7 @@
       try {
         const rect = pianoCanvas.getBoundingClientRect();
         const w = Math.max(280, Math.round(rect.width || 390));
-        const h = Math.max(290, Math.round(rect.height || 356));
+        const h = Math.max(180, Math.round(rect.height || 356));
         if (pianoCanvas.width !== w || pianoCanvas.height !== h) {
           pianoCanvas.width = w;
           pianoCanvas.height = h;
