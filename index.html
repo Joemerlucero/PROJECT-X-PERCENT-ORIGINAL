@@ -182,6 +182,7 @@
     .game-mode #panel-flappy > div:last-child,
     .game-mode #panel-piano > div:first-child,
     .game-mode #panel-piano > #pianoAudioButtons,
+    .game-mode #panel-piano > #pianoTrackPicker,
     .game-mode #panel-piano > #pianoTempoMeter,
     .game-mode #panel-piano > #pianoLegend,
     .game-mode #panel-piano > #pianoAudioStatus {
@@ -197,11 +198,24 @@
       border-radius: 9px;
     }
 
-    .game-mode #panel-piano > #pianoTrackPicker,
     .game-mode #panel-piano > #pianoCustomTrack,
     .game-mode #panel-piano > #pianoAudioStatus,
     .game-mode #panel-piano > #pianoLegend {
       display: none;
+    }
+
+    .game-mode #pianoTrackPicker > p {
+      display: none;
+    }
+
+    .game-reward-pop {
+      animation: game-reward-pop 0.65s ease-out;
+    }
+
+    @keyframes game-reward-pop {
+      0% { transform: scale(0.9); opacity: 0.6; }
+      45% { transform: scale(1.12); opacity: 1; }
+      100% { transform: scale(1); opacity: 1; }
     }
 
     @media (orientation: portrait) {
@@ -588,9 +602,12 @@
           <button type="button" onclick="exitGameFullscreen()" class="btn-obsidian px-3 py-2 text-xs shrink-0" aria-label="Back to dashboard">
             ← Back
           </button>
-          <div class="min-w-0 text-right">
-            <div class="text-[8px] uppercase tracking-wider text-slate-400">Balance</div>
-            <div id="gameBalanceDisplay" class="font-editorial text-sm font-bold text-champagne-300 tabular-nums-strict truncate">₱0</div>
+          <div class="min-w-0 flex items-center justify-end gap-2 text-right">
+            <span id="gameRewardNotice" class="hidden rounded-full border border-emerald-400/40 bg-emerald-500/15 px-2 py-1 text-[10px] font-bold text-emerald-300 tabular-nums-strict" role="status" aria-live="polite"></span>
+            <div class="min-w-0">
+              <div class="text-[8px] uppercase tracking-wider text-slate-400">Balance</div>
+              <div id="gameBalanceDisplay" class="font-editorial text-sm font-bold text-champagne-300 tabular-nums-strict truncate">₱0</div>
+            </div>
           </div>
         </div>
 
@@ -1020,13 +1037,13 @@
       }
     }
 
-    function saveAppState() {
+    function saveAppState(reportHeight = true) {
       try {
         localStorage.setItem(STORAGE_KEY, JSON.stringify(appState));
       } catch (e) {
         // Ignore storage errors
       }
-      reportPxpHeight();
+      if (reportHeight) reportPxpHeight();
     }
 
     let appState = loadAppState();
@@ -1064,11 +1081,39 @@
       return `${symbol}${converted}`;
     }
 
+    function updateBalanceDisplays() {
+      const formattedBalance = formatMicroBalance(appState.balancePhp);
+      document.getElementById('balanceDisplay').textContent = formattedBalance;
+      document.getElementById('gameBalanceDisplay').textContent = formattedBalance;
+      document.getElementById('modalBalanceText').textContent = formattedBalance;
+    }
+
+    function showGameBalanceReward() {
+      const notice = document.getElementById('gameRewardNotice');
+      const balance = document.getElementById('gameBalanceDisplay');
+      notice.textContent = `+${formatMicroBalance(REWARD_STEP_PHP)}`;
+      notice.classList.remove('hidden', 'game-reward-pop');
+      balance.classList.remove('game-reward-pop');
+      void notice.offsetWidth;
+      notice.classList.add('game-reward-pop');
+      balance.classList.add('game-reward-pop');
+
+      clearTimeout(showGameBalanceReward._timer);
+      showGameBalanceReward._timer = setTimeout(() => {
+        notice.classList.add('hidden');
+        notice.classList.remove('game-reward-pop');
+        balance.classList.remove('game-reward-pop');
+      }, 1600);
+    }
+
     // Adds +0.00001 PHP reward and saves immediately in localStorage
     function addRewardStep() {
       appState.balancePhp = Number((appState.balancePhp + REWARD_STEP_PHP).toFixed(8));
-      saveAppState();
-      renderAll();
+      saveAppState(false);
+      updateBalanceDisplays();
+      document.getElementById('flappyBestDisplay').textContent = String(appState.flappyBest || 0);
+      document.getElementById('pianoBestDisplay').textContent = String(appState.pianoBest || 0);
+      showGameBalanceReward();
     }
 
     // =========================================================================
@@ -1205,8 +1250,7 @@
       saveAppState();
       renderAll();
       if (tabName === 'game') {
-        syncFlappyCanvasSize();
-        syncPianoCanvasSize();
+        markGameCanvasNeedsSync();
         flappyPrevTime = performance.now();
         pianoPrevTime = performance.now();
         syncPianoAudioScheduler();
@@ -1221,18 +1265,17 @@
         pianoPrevTime = null;
         stopBackingMelodyLoop();
         resetBackingTrackToStart();
-        syncFlappyCanvasSize();
         flappyPrevTime = performance.now();
       } else {
         flappyRunning = false;
         flappyPrevTime = null;
         unlockPianoAudio(false);
-        syncPianoCanvasSize();
         pianoPrevTime = performance.now();
         syncPianoAudioScheduler();
       }
       saveAppState();
       renderAll();
+      markGameCanvasNeedsSync();
     }
 
     const FINISH_COPY = {
@@ -1305,10 +1348,7 @@
       document.getElementById('activeAccountLabel').textContent = `@${appState.currentUser || 'test'}`;
       document.getElementById('currencyBtn').textContent = appState.currency;
 
-      const formattedBal = formatMicroBalance(appState.balancePhp);
-      document.getElementById('balanceDisplay').textContent = formattedBal;
-      document.getElementById('gameBalanceDisplay').textContent = formattedBal;
-      document.getElementById('modalBalanceText').textContent = formattedBal;
+      updateBalanceDisplays();
 
       const gameMode = appState.loggedIn && appState.activeTab === 'game';
       document.getElementById('appRoot').classList.toggle('game-mode', gameMode);
@@ -1858,13 +1898,13 @@
     const MAX_STEP_SCALE = 1.75;
 
     const F_GROUND_H = 52;
-    const F_GRAVITY = 0.36;
-    const F_FLAP_VEL = -6.2;
-    const F_MAX_FALL = 8.8;
-    const F_PIPE_SPEED = 2.75;
-    const F_SPAWN_INTERVAL = 86;
+    const F_GRAVITY = 0.30;
+    const F_FLAP_VEL = -5.8;
+    const F_MAX_FALL = 7.8;
+    const F_PIPE_SPEED = 2.15;
+    const F_SPAWN_INTERVAL = 110;
     const F_PIPE_W = 50;
-    const F_PIPE_GAP = 108;
+    const F_PIPE_GAP = 138;
 
     let bird = { x: 78, y: 120, vy: 0, w: 34, h: 24 };
     let pipes = [];
@@ -1876,6 +1916,16 @@
     let flappyGroundX = 0;
     let flappyPopups = [];
     let flappyPrevTime = null;
+    let gameCanvasNeedsSync = true;
+
+    function markGameCanvasNeedsSync() {
+      gameCanvasNeedsSync = true;
+    }
+
+    window.addEventListener('resize', markGameCanvasNeedsSync);
+    window.addEventListener('orientationchange', markGameCanvasNeedsSync);
+    document.addEventListener('fullscreenchange', markGameCanvasNeedsSync);
+    document.addEventListener('webkitfullscreenchange', markGameCanvasNeedsSync);
 
     function syncFlappyCanvasSize() {
       try {
@@ -1938,7 +1988,7 @@
       };
       pipes = [];
       flappyScore = 0;
-      flappySpawnTick = F_SPAWN_INTERVAL - 26;
+      flappySpawnTick = F_SPAWN_INTERVAL - 40;
       flappyWingTick = 0;
       flappyOver = false;
       flappyPopups = [];
@@ -2000,14 +2050,15 @@
 
       if (flappySpawnTick >= F_SPAWN_INTERVAL) {
         flappySpawnTick -= F_SPAWN_INTERVAL;
-        const minTop = 24;
-        const maxTop = Math.max(minTop + 20, skyBottom - F_PIPE_GAP - 28);
+        const pipeGap = Math.min(F_PIPE_GAP, Math.max(80, Math.round(skyBottom * 0.68)), skyBottom - 40);
+        const minTop = 16;
+        const maxTop = Math.max(minTop, skyBottom - pipeGap - 24);
         const topH = minTop + Math.random() * (maxTop - minTop);
         pipes.push({
           x: flappyCanvas.width + 8,
           w: F_PIPE_W,
           topH,
-          gap: F_PIPE_GAP,
+          gap: pipeGap,
           scored: false
         });
       }
@@ -2363,6 +2414,7 @@
       pianoRunning = true;
       pianoCompleted = false;
       document.getElementById('pianoCompletionPanel').classList.add('hidden');
+      markGameCanvasNeedsSync();
       syncPianoAudioScheduler();
       updatePianoEscalationHUD();
     }
@@ -2413,6 +2465,7 @@
         saveAppState();
       }
       renderAll();
+      markGameCanvasNeedsSync();
     }
 
     function tapPianoLane(laneIndex, tapY) {
@@ -2961,12 +3014,20 @@
         const gameVisible = appState.loggedIn && !document.getElementById('view-game').classList.contains('hidden');
 
         if (gameVisible) {
+          if (gameCanvasNeedsSync) {
+            if (appState.activeGame === 'piano') {
+              syncPianoCanvasSize();
+            } else {
+              syncFlappyCanvasSize();
+            }
+            gameCanvasNeedsSync = false;
+          }
+
           if (appState.activeGame === 'piano') {
             if (pianoPrevTime === null) pianoPrevTime = ts;
             const rawMs = Math.max(0, ts - pianoPrevTime);
             pianoPrevTime = ts;
             const stepScale = rawMs > 0 ? Math.min(MAX_STEP_SCALE, rawMs / FRAME_MS) : 1;
-            syncPianoCanvasSize();
             stepPiano(stepScale);
             drawPianoFrame();
           } else {
@@ -2974,7 +3035,6 @@
             const rawMs = Math.max(0, ts - flappyPrevTime);
             flappyPrevTime = ts;
             const stepScale = rawMs > 0 ? Math.min(MAX_STEP_SCALE, rawMs / FRAME_MS) : 1;
-            syncFlappyCanvasSize();
             stepFlappy(stepScale);
             drawFlappyFrame();
           }
