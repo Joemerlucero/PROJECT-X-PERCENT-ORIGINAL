@@ -615,6 +615,15 @@
 
           <canvas id="pianoCanvas" width="390" height="356"></canvas>
 
+          <div id="pianoCompletionPanel" class="hidden rounded-xl border border-emerald-400/35 bg-emerald-500/10 p-3 text-center space-y-2">
+            <h3 class="font-editorial text-xl font-bold text-emerald-300">Congratulations!</h3>
+            <p id="pianoCompletionMessage" class="text-xs text-slate-200"></p>
+            <div class="space-y-1">
+              <p class="text-[10px] font-semibold uppercase tracking-wider text-champagne-300">Next songs</p>
+              <div id="pianoNextSongOptions" class="grid grid-cols-2 gap-1.5"></div>
+            </div>
+          </div>
+
           <!-- Legend for Varied Tiles & Shimmer Feints -->
           <div class="flex flex-wrap items-center justify-between gap-2 text-[10px] text-slate-400 pt-0.5">
             <span>Best: <strong id="pianoBestDisplay" class="text-champagne-300 tabular-nums-strict">0</strong></span>
@@ -1369,8 +1378,9 @@
       defaultTrackLoaded = true;
       try {
         customAudio = new Audio(PIANO_DEFAULT_TRACK);
-        customAudio.loop = true;
+        customAudio.loop = false;
         customAudio.volume = 0.7;
+        customAudio.addEventListener('ended', handlePianoSongEnded);
         customSongName = 'GEHLEE — Closer';
         pianoBgImg = gehleeBgImg;
         const label = document.getElementById('customSongLabel');
@@ -1563,8 +1573,9 @@
         }
         customAudio = new Audio();
         customAudio.src = URL.createObjectURL(file);
-        customAudio.loop = true;
+        customAudio.loop = false;
         customAudio.volume = 0.7;
+        customAudio.addEventListener('ended', handlePianoSongEnded);
         customSongName = file.name;
         pianoBgImg = null;
         const label = document.getElementById('customSongLabel');
@@ -1589,8 +1600,9 @@
           try { URL.revokeObjectURL(customAudio.src); } catch (e) {}
         }
         customAudio = new Audio(src);
-        customAudio.loop = true;
+        customAudio.loop = false;
         customAudio.volume = 0.7;
+        customAudio.addEventListener('ended', handlePianoSongEnded);
         const opt = select.options[select.selectedIndex];
         customSongName = opt ? opt.textContent.trim() : 'Bundled track';
         pianoBgImg = src === GEHLEE_TRACK_SRC
@@ -2006,6 +2018,7 @@
     let pianoCombo = 0;
     let pianoRunning = false;
     let pianoOver = false;
+    let pianoCompleted = false;
     let pianoReason = '';
     let pianoNoteIndex = 0;
     let pianoLaneFlash = [0, 0, 0, 0];
@@ -2175,18 +2188,53 @@
       restartBackingTrack();
       resetPianoBoard();
       pianoRunning = true;
+      pianoCompleted = false;
+      document.getElementById('pianoCompletionPanel').classList.add('hidden');
       syncPianoAudioScheduler();
       updatePianoEscalationHUD();
     }
 
-    function endPianoRound(reasonText) {
+    function handlePianoSongEnded() {
+      if (pianoRunning) endPianoRound('Song completed', true);
+    }
+
+    function renderNextPianoSongOptions() {
+      const sourceSelect = document.getElementById('presetSongSelect');
+      const optionsContainer = document.getElementById('pianoNextSongOptions');
+      if (!sourceSelect || !optionsContainer) return;
+
+      optionsContainer.replaceChildren();
+      Array.from(sourceSelect.options).filter((option) => option.value).forEach((option) => {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'btn-champagne px-2 py-2 text-[10px] leading-tight';
+        button.textContent = option.textContent.trim();
+        button.addEventListener('click', () => {
+          sourceSelect.value = option.value;
+          loadPresetSong(sourceSelect);
+          startPianoRound();
+        });
+        optionsContainer.appendChild(button);
+      });
+    }
+
+    function endPianoRound(reasonText, completed = false) {
       pianoRunning = false;
       pianoOver = true;
+      pianoCompleted = completed;
       pianoReason = reasonText || 'Missed tile';
       pianoCombo = 0;
       stopBackingMelodyLoop();
       resetBackingTrackToStart();
       playSimpleSynthTone(155, 0.16, 'sawtooth', 0.055);
+      const completionPanel = document.getElementById('pianoCompletionPanel');
+      completionPanel.classList.toggle('hidden', !pianoCompleted);
+      if (pianoCompleted) {
+        const songName = customSongName || (PIANO_SONGS[appState.pianoSong] || PIANO_SONGS.let_it_be).title;
+        document.getElementById('pianoCompletionMessage').textContent =
+          `${songName} finished • Score: ${pianoScore}`;
+        renderNextPianoSongOptions();
+      }
       if (pianoScore > (appState.pianoBest || 0)) {
         appState.pianoBest = pianoScore;
         saveAppState();
@@ -2712,13 +2760,17 @@
         pCtx.textAlign = 'center';
         pCtx.fillStyle = '#E8CFA0';
         pCtx.font = '700 22px "Cormorant Garamond", serif';
-        pCtx.fillText(pianoOver ? 'ROUND ENDED' : 'PIANO TILES', w / 2, Math.round(h * 0.39));
+        pCtx.fillText(
+          pianoCompleted ? 'CONGRATULATIONS!' : (pianoOver ? 'ROUND ENDED' : 'PIANO TILES'),
+          w / 2,
+          Math.round(h * 0.39)
+        );
 
         pCtx.fillStyle = '#F5F3EE';
         pCtx.font = '600 12px "Plus Jakarta Sans", sans-serif';
         pCtx.fillText(
           pianoOver
-            ? `${pianoReason} • Score: ${pianoScore} • Tap to Retry`
+            ? `${pianoReason} • Score: ${pianoScore}${pianoCompleted ? '' : ' • Tap to Retry'}`
             : `${song.title} • Easy → Extreme • Tap Any Tile`,
           w / 2,
           Math.round(h * 0.39) + 25
