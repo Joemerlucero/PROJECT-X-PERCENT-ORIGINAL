@@ -1959,7 +1959,8 @@
 
     const PIANO_LANES = 4;
     const PIANO_KEYS = ['D', 'F', 'J', 'K'];
-    const PIANO_BASE_SPEED = 2.05;
+    const PIANO_BASE_SPEED = 2.45;
+    const PIANO_TILE_HUES = [190, 258, 326, 42];
 
     let pianoTiles = [];
     let pianoScore = 0;
@@ -1993,47 +1994,47 @@
     function getPianoDifficultyProfile() {
       const effectiveSkill = pianoScore + Math.floor(pianoCombo * 0.5);
 
-      if (effectiveSkill < 8) {
+      if (effectiveSkill < 6) {
         return {
           tier: 'Easy',
           badgeClass: 'px-2 py-0.5 rounded-full text-[9px] font-bold uppercase tracking-wider bg-emerald-500/15 text-emerald-400 border border-emerald-400/35',
-          speedMult: 1.0 + effectiveSkill * 0.03,
+          speedMult: 1.18 + effectiveSkill * 0.04,
           feintChance: 0,
-          burstChance: 0.08,
-          gapJitter: 8,
-          pct: Math.min(28, 12 + effectiveSkill * 2)
+          burstChance: 0.12,
+          gapJitter: 10,
+          pct: Math.min(34, 20 + effectiveSkill * 2.3)
         };
       }
-      if (effectiveSkill < 20) {
+      if (effectiveSkill < 16) {
         return {
           tier: 'Medium',
           badgeClass: 'px-2 py-0.5 rounded-full text-[9px] font-bold uppercase tracking-wider bg-champagne-400/20 text-champagne-200 border border-champagne-300/45',
-          speedMult: 1.24 + (effectiveSkill - 8) * 0.035,
-          feintChance: 0.10,
-          burstChance: 0.22,
-          gapJitter: 18,
-          pct: Math.min(58, 30 + (effectiveSkill - 8) * 2.2)
+          speedMult: 1.46 + (effectiveSkill - 6) * 0.045,
+          feintChance: 0.12,
+          burstChance: 0.28,
+          gapJitter: 20,
+          pct: Math.min(60, 34 + (effectiveSkill - 6) * 2.2)
         };
       }
-      if (effectiveSkill < 36) {
+      if (effectiveSkill < 30) {
         return {
           tier: 'Hard',
           badgeClass: 'px-2 py-0.5 rounded-full text-[9px] font-bold uppercase tracking-wider bg-amber-500/20 text-amber-300 border border-amber-400/45',
-          speedMult: 1.66 + (effectiveSkill - 20) * 0.032,
-          feintChance: 0.18,
-          burstChance: 0.36,
+          speedMult: 1.91 + (effectiveSkill - 16) * 0.04,
+          feintChance: 0.20,
+          burstChance: 0.40,
           gapJitter: 28,
-          pct: Math.min(84, 60 + (effectiveSkill - 20) * 1.4)
+          pct: Math.min(86, 62 + (effectiveSkill - 16) * 1.5)
         };
       }
       return {
         tier: 'Extreme Rush',
         badgeClass: 'px-2 py-0.5 rounded-full text-[9px] font-bold uppercase tracking-wider bg-rose-500/20 text-rose-300 border border-rose-400/50',
-        speedMult: Math.min(2.75, 2.18 + (effectiveSkill - 36) * 0.025),
-        feintChance: 0.24,
-        burstChance: 0.48,
+        speedMult: Math.min(3.05, 2.47 + (effectiveSkill - 30) * 0.03),
+        feintChance: 0.26,
+        burstChance: 0.50,
         gapJitter: 34,
-        pct: Math.min(100, 86 + (effectiveSkill - 36) * 0.6)
+        pct: Math.min(100, 88 + (effectiveSkill - 30) * 0.6)
       };
     }
 
@@ -2092,6 +2093,7 @@
       const kind = isFeint ? 'feint' : (h >= 105 ? 'tall' : (h <= 54 ? 'short' : 'standard'));
       return {
         lane,
+        hue: PIANO_TILE_HUES[lane],
         y: spawnY,
         h,
         insetX: narrowInset,
@@ -2117,7 +2119,7 @@
       pianoPrevTime = performance.now();
 
       const profile = getPianoDifficultyProfile();
-      const startSpacing = 94;
+      const startSpacing = 82;
       let lastLane = -1;
       for (let i = 0; i < 4; i++) {
         let lane = Math.floor(Math.random() * PIANO_LANES);
@@ -2132,6 +2134,7 @@
 
     function startPianoRound() {
       unlockPianoAudio(false);
+      rewindPianoTrack();
       resetPianoBoard();
       pianoRunning = true;
       syncPianoAudioScheduler();
@@ -2144,12 +2147,20 @@
       pianoReason = reasonText || 'Missed tile';
       pianoCombo = 0;
       stopBackingMelodyLoop();
+      rewindPianoTrack();
       playSimpleSynthTone(155, 0.16, 'sawtooth', 0.055);
       if (pianoScore > (appState.pianoBest || 0)) {
         appState.pianoBest = pianoScore;
         saveAppState();
       }
       renderAll();
+    }
+
+    function rewindPianoTrack() {
+      if (!customAudio) return;
+      try {
+        customAudio.currentTime = 0;
+      } catch (e) {}
     }
 
     function tapPianoLane(laneIndex, tapY) {
@@ -2443,7 +2454,7 @@
         }
       }
 
-      const baseGap = Math.max(76, 98 - (profile.speedMult - 1) * 14);
+      const baseGap = Math.max(68, 88 - (profile.speedMult - 1) * 14);
       const jitter = (Math.random() - 0.5) * 2 * profile.gapJitter;
       const nextStepSpacing = Math.max(68, baseGap + jitter);
 
@@ -2567,24 +2578,22 @@
           pCtx.stroke();
         } else {
           const grad = pCtx.createLinearGradient(0, t.y, 0, t.y + t.h);
-          if (t.kind === 'tall') {
-            grad.addColorStop(0, '#332A18');
-            grad.addColorStop(0.5, '#1B1F2B');
-            grad.addColorStop(1, '#10131A');
-          } else {
-            grad.addColorStop(0, '#262D3B');
-            grad.addColorStop(1, '#11151D');
-          }
+          grad.addColorStop(0, `hsl(${t.hue}, 68%, ${t.kind === 'tall' ? 38 : 32}%)`);
+          grad.addColorStop(0.48, `hsl(${t.hue}, 62%, 22%)`);
+          grad.addColorStop(1, `hsl(${t.hue}, 55%, 12%)`);
 
+          pCtx.shadowBlur = 12;
+          pCtx.shadowColor = `hsla(${t.hue}, 90%, 65%, 0.28)`;
           pCtx.fillStyle = grad;
-          pCtx.strokeStyle = t.kind === 'tall' ? '#F3DFB5' : '#E8CFA0';
+          pCtx.strokeStyle = `hsl(${t.hue}, 82%, 72%)`;
           pCtx.lineWidth = t.kind === 'tall' ? 1.8 : 1.4;
           pCtx.beginPath();
           pCtx.roundRect(x, t.y, tw, t.h, 10);
           pCtx.fill();
           pCtx.stroke();
+          pCtx.shadowBlur = 0;
 
-          pCtx.fillStyle = 'rgba(232, 207, 160, 0.78)';
+          pCtx.fillStyle = `hsla(${t.hue}, 90%, 82%, 0.82)`;
           pCtx.fillRect(x + 9, t.y + t.h - 7, tw - 18, 3);
 
           if (t.kind === 'tall') {
