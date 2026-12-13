@@ -1156,16 +1156,52 @@
       return response.json();
     }
 
-    async function refreshCloudBalance() {
+    // Last known balance, kept per account so a reload never flashes ₱0.
+    const BALANCE_CACHE_KEY = 'px_balance_cache_v1';
+
+    function readCachedBalance(uid) {
+      try {
+        const raw = JSON.parse(localStorage.getItem(BALANCE_CACHE_KEY) || 'null');
+        if (raw && raw.uid === uid && Number.isFinite(Number(raw.balancePhp))) {
+          return Number(raw.balancePhp);
+        }
+      } catch (error) {}
+      return null;
+    }
+
+    function writeCachedBalance(uid, balancePhp) {
+      try {
+        localStorage.setItem(BALANCE_CACHE_KEY, JSON.stringify({ uid, balancePhp }));
+      } catch (error) {}
+    }
+
+    function clearCachedBalance() {
+      try {
+        localStorage.removeItem(BALANCE_CACHE_KEY);
+      } catch (error) {}
+    }
+
+    // The function can be slow on the first call after it has been idle, so try 3 times.
+    async function refreshCloudBalance(attempt = 1) {
       try {
         const data = await supabaseBalanceRequest('read');
         if (data && Number.isFinite(Number(data.balancePhp))) {
           appState.balancePhp = Number(data.balancePhp);
           updateBalanceDisplays();
+          if (activeFirebaseUser) writeCachedBalance(activeFirebaseUser.uid, appState.balancePhp);
         }
       } catch (error) {
         console.error('Cloud balance load failed:', error);
+        if (attempt < 3 && activeFirebaseUserStillHere()) {
+          setTimeout(() => refreshCloudBalance(attempt + 1), 900 * attempt);
+          return;
+        }
+        showToast('Could not load your balance. Check your connection.');
       }
+    }
+
+    function activeFirebaseUserStillHere() {
+      return Boolean(activeFirebaseUser && appState.loggedIn);
     }
 
     // Adds the points of one finished round to the saved balance.
@@ -1180,6 +1216,7 @@
         if (data && Number.isFinite(Number(data.balancePhp))) {
           appState.balancePhp = Number(data.balancePhp);
           updateBalanceDisplays();
+          if (activeFirebaseUser) writeCachedBalance(activeFirebaseUser.uid, appState.balancePhp);
           showToast(`+${formatMicroBalance(points * REWARD_PHP_PER_POINT)} added to balance`);
         }
       } catch (error) {
@@ -1218,6 +1255,9 @@
         loggedIn: true,
         currentUser: user.email ? user.email.split('@')[0] : 'account'
       };
+      // Show the last known balance at once, then correct it from the cloud.
+      const cachedBalance = readCachedBalance(user.uid);
+      if (cachedBalance !== null) appState.balancePhp = cachedBalance;
       document.getElementById('emailVerificationPanel').classList.add('hidden');
       document.getElementById('authForm').classList.remove('hidden');
       document.getElementById('authModeSwitcher').classList.remove('hidden');
@@ -3409,6 +3449,7 @@
       activeFirebaseUser = user;
       if (!user) {
         clearTimeout(profileSyncTimer);
+        clearCachedBalance();
         appState = createDefaultState();
         document.getElementById('emailVerificationPanel').classList.add('hidden');
         document.getElementById('authForm').classList.remove('hidden');
