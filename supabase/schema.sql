@@ -15,10 +15,54 @@ create table if not exists public.balances (
 -- Row Level Security on with no policies = no browser access at all.
 alter table public.balances enable row level security;
 
--- Every new account starts with this welcome bonus. Change it in one place.
+-- Extra columns added after the first release.
+alter table public.balances add column if not exists last_seen_at timestamptz not null default now();
+alter table public.balances add column if not exists email_verified boolean not null default false;
+alter table public.balances add column if not exists welcome_bonus_paid boolean not null default false;
+
+-- Puts an account on the admin list as soon as it signs in, verified or not.
+-- It only records the account, so no money moves here.
+create or replace function public.register_platform_user(
+  p_uid text,
+  p_email text,
+  p_verified boolean default false
+)
+returns numeric
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  current_balance numeric;
+begin
+  insert into public.balances (firebase_uid, email, balance_php, total_points, email_verified, last_seen_at, updated_at)
+  values (p_uid, p_email, 0, 0, coalesce(p_verified, false), now(), now())
+  on conflict (firebase_uid) do update
+    set email = coalesce(excluded.email, public.balances.email),
+        email_verified = public.balances.email_verified or excluded.email_verified,
+        last_seen_at = now(),
+        updated_at = now();
+
+  select balance_php into current_balance
+    from public.balances
+    where firebase_uid = p_uid;
+
+  return coalesce(current_balance, 0);
+end;
+$$;
+
+revoke all on function public.register_platform_user(text, text, boolean) from public;
+revoke all on function public.register_platform_user(text, text, boolean) from anon, authenticated;
+grant execute on function public.register_platform_user(text, text, boolean) to service_role;
+
+drop function if exists public.grant_welcome_bonus(text, text);
+
+-- Every new account starts with this welcome bonus, and it is paid only once.
+-- Change the amount in one place.
 create or replace function public.grant_welcome_bonus(
   p_uid text,
-  p_email text
+  p_email text,
+  p_verified boolean default true
 )
 returns numeric
 language plpgsql
@@ -29,9 +73,16 @@ declare
   current_balance numeric;
   welcome_bonus constant numeric := 100;
 begin
-  insert into public.balances (firebase_uid, email, balance_php, total_points, updated_at)
-  values (p_uid, p_email, welcome_bonus, 0, now())
-  on conflict (firebase_uid) do nothing;
+  insert into public.balances (firebase_uid, email, balance_php, total_points, email_verified, welcome_bonus_paid, last_seen_at, updated_at)
+  values (p_uid, p_email, welcome_bonus, 0, coalesce(p_verified, true), true, now(), now())
+  on conflict (firebase_uid) do update
+    set balance_php = public.balances.balance_php
+          + case when public.balances.welcome_bonus_paid then 0 else welcome_bonus end,
+        welcome_bonus_paid = true,
+        email = coalesce(excluded.email, public.balances.email),
+        email_verified = public.balances.email_verified or excluded.email_verified,
+        last_seen_at = now(),
+        updated_at = now();
 
   select balance_php into current_balance
     from public.balances
@@ -41,9 +92,9 @@ begin
 end;
 $$;
 
-revoke all on function public.grant_welcome_bonus(text, text) from public;
-revoke all on function public.grant_welcome_bonus(text, text) from anon, authenticated;
-grant execute on function public.grant_welcome_bonus(text, text) to service_role;
+revoke all on function public.grant_welcome_bonus(text, text, boolean) from public;
+revoke all on function public.grant_welcome_bonus(text, text, boolean) from anon, authenticated;
+grant execute on function public.grant_welcome_bonus(text, text, boolean) to service_role;
 
 -- Atomic add (no lost updates when two games finish together).
 create or replace function public.credit_balance(

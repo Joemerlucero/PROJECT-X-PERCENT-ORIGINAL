@@ -41,8 +41,8 @@ async function verifyFirebaseToken(idToken: string, apiKey: string) {
   if (!res.ok) return null;
   const data = await res.json();
   const user = data?.users?.[0];
-  if (!user || user.emailVerified !== true) return null;
-  return user as { localId: string; email?: string };
+  if (!user) return null;
+  return user as { localId: string; email?: string; emailVerified?: boolean };
 }
 
 Deno.serve(async (req) => {
@@ -71,12 +71,28 @@ Deno.serve(async (req) => {
     return json({ error: 'invalid_json' }, 400);
   }
 
+  // Makes the account visible in the admin panel as soon as it signs in, even
+  // before the email is verified. Nothing is paid out here.
+  if (body.action === 'register') {
+    const { data, error } = await db.rpc('register_platform_user', {
+      p_uid: user.localId,
+      p_email: user.email ?? null,
+      p_verified: user.emailVerified === true,
+    });
+    if (error) return json({ error: 'register_failed', detail: error.message }, 500);
+    return json({ ok: true, balancePhp: Number(data ?? 0) });
+  }
+
+  // Everything else needs a verified email address.
+  if (user.emailVerified !== true) return json({ error: 'email_unverified' }, 403);
+
   if (body.action === 'read') {
     // Creates the row with the welcome bonus on the first visit, then returns
     // the current balance. Safe to call on every page load.
     const { data, error } = await db.rpc('grant_welcome_bonus', {
       p_uid: user.localId,
       p_email: user.email ?? null,
+      p_verified: true,
     });
     if (error) return json({ error: 'read_failed', detail: error.message }, 500);
     return json({ balancePhp: Number(data ?? 0) });

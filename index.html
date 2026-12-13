@@ -1243,6 +1243,25 @@
       return response.json();
     }
 
+    // Puts the account on the admin panel list as soon as it signs in, even
+    // before the email is verified. No money moves here.
+    async function recordPlatformUser(user) {
+      if (!supabaseBalanceReady() || !user) return;
+      try {
+        const token = await user.getIdToken();
+        await fetch(SUPABASE_BALANCE_URL, {
+          method: 'POST',
+          keepalive: true,
+          headers: {
+            'Content-Type': 'application/json',
+            'Authorization': `Bearer ${token}`,
+            'apikey': SUPABASE_ANON_KEY
+          },
+          body: JSON.stringify({ action: 'register' })
+        });
+      } catch (error) {}
+    }
+
     // Last known balance, kept per account so a reload never flashes ₱0.
     const BALANCE_CACHE_KEY = 'px_balance_cache_v1';
 
@@ -3793,6 +3812,8 @@
         renderAll();
         return;
       }
+
+      recordPlatformUser(user);
 
       if (!user.emailVerified) {
         showUnverifiedEmailState(user);

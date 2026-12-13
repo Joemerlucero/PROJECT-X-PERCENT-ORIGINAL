@@ -405,6 +405,21 @@
     let withdrawalRequests = [];
     let notifOpen = false;
     let loadedOnce = false;
+    let autoRefreshTimer = null;
+
+    // Keeps the user list current, so a new sign-in shows up without a click.
+    function startAutoRefresh() {
+      if (autoRefreshTimer) return;
+      autoRefreshTimer = setInterval(() => {
+        const main = document.getElementById('adminMain');
+        if (main && !main.classList.contains('hidden')) loadPanelData();
+      }, 30000);
+    }
+
+    document.addEventListener('visibilitychange', () => {
+      const main = document.getElementById('adminMain');
+      if (!document.hidden && main && !main.classList.contains('hidden')) loadPanelData();
+    });
 
     function showToast(message) {
       const banner = document.getElementById('toastBanner');
@@ -509,6 +524,7 @@
       document.getElementById('adminGate').classList.add('hidden');
       document.getElementById('adminMain').classList.remove('hidden');
       loadPanelData();
+      startAutoRefresh();
     }
 
     // =========================================================================
