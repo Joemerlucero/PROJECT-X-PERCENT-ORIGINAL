@@ -404,7 +404,7 @@
         </div>
 
         <!-- Authentication Form -->
-        <form id="authForm" onsubmit="handleAuthSubmit(event)" class="text-left space-y-3 pt-1">
+        <form id="authForm" novalidate onsubmit="handleAuthSubmit(event)" class="text-left space-y-3 pt-1">
           <div>
             <label for="authUsername" class="block text-[11px] font-medium text-slate-300 mb-1">Email address</label>
             <input
@@ -1171,10 +1171,8 @@
     function showUnverifiedEmailState(user) {
       appState.loggedIn = false;
       appState.currentUser = user.email ? user.email.split('@')[0] : '';
-      document.getElementById('authForm').classList.add('hidden');
-      document.getElementById('authModeSwitcher').classList.add('hidden');
       document.getElementById('emailVerificationMessage').textContent =
-        `A verification link was sent to ${user.email}. Verify your email, then select “I've verified”.`;
+        `Your account email (${user.email}) is not verified yet. Open the link in your inbox, then select “I've verified”. You can still use the sign-in form below.`;
       document.getElementById('emailVerificationPanel').classList.remove('hidden');
       renderAll();
     }
@@ -1247,7 +1245,6 @@
       document.getElementById('authUsername').value = '';
       document.getElementById('authPassword').value = '';
       document.getElementById('authPassword').autocomplete = isReg ? 'new-password' : 'current-password';
-      document.getElementById('emailVerificationPanel').classList.add('hidden');
       reportPxpHeight();
     }
 
