@@ -1,0 +1,7 @@
+# Keep saved credentials out of git
+secret/
+.env
+.env.*
+
+# Supabase CLI local state
+supabase/.temp/

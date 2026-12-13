@@ -940,6 +940,8 @@
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
+  <!-- Load Supabase only for the balance record; login stays on Firebase -->
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
   <script>
     // =========================================================================
     // 1. PERFUME BACKGROUND IMAGE WITH OBSIDIAN OVERLAY & FALLBACK
@@ -1119,6 +1121,72 @@
     let appState = loadAppState();
     let authMode = 'login';
 
+    // =========================================================================
+    // 3b. SUPABASE BALANCE RECORD (login stays on Firebase)
+    // =========================================================================
+    // Fill these two values from Supabase: Project Settings -> API.
+    // The anon key is public by design. Never put the service_role key here.
+    const SUPABASE_URL = 'https://jmqrpxriloqvhhpdbxei.supabase.co';
+    const SUPABASE_ANON_KEY = 'sb_publishable_byJuthrRoHSzBRMDp9TGhw_niAWo5jh';
+    const SUPABASE_BALANCE_URL = SUPABASE_URL ? `${SUPABASE_URL}/functions/v1/balance` : '';
+    // Keep this in sync with REWARD_PHP_PER_POINT in supabase/functions/balance/index.ts.
+    const REWARD_PHP_PER_POINT = 0.01;
+    const MAX_REWARD_SCORE = 5000;
+
+    function supabaseBalanceReady() {
+      return Boolean(SUPABASE_URL && SUPABASE_ANON_KEY);
+    }
+
+    // Sends the Firebase ID token to the balance function. The function checks the
+    // token with Google, so a player can only read and credit their own balance.
+    async function supabaseBalanceRequest(action, payload = {}) {
+      if (!supabaseBalanceReady() || !activeFirebaseUser) return null;
+      const token = await activeFirebaseUser.getIdToken();
+      const response = await fetch(SUPABASE_BALANCE_URL, {
+        method: 'POST',
+        keepalive: true,
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${token}`,
+          'apikey': SUPABASE_ANON_KEY
+        },
+        body: JSON.stringify({ action, ...payload })
+      });
+      if (!response.ok) throw new Error(`Balance service returned ${response.status}`);
+      return response.json();
+    }
+
+    async function refreshCloudBalance() {
+      try {
+        const data = await supabaseBalanceRequest('read');
+        if (data && Number.isFinite(Number(data.balancePhp))) {
+          appState.balancePhp = Number(data.balancePhp);
+          updateBalanceDisplays();
+        }
+      } catch (error) {
+        console.error('Cloud balance load failed:', error);
+      }
+    }
+
+    // Adds the points of one finished round to the saved balance.
+    async function creditGameReward(game, score) {
+      const points = Math.floor(Number(score) || 0);
+      if (!supabaseBalanceReady() || points <= 0) return;
+      try {
+        const data = await supabaseBalanceRequest('credit', {
+          game,
+          score: Math.min(points, MAX_REWARD_SCORE)
+        });
+        if (data && Number.isFinite(Number(data.balancePhp))) {
+          appState.balancePhp = Number(data.balancePhp);
+          updateBalanceDisplays();
+          showToast(`+${formatMicroBalance(points * REWARD_PHP_PER_POINT)} added to balance`);
+        }
+      } catch (error) {
+        console.error('Balance credit failed:', error);
+      }
+    }
+
     function profileDataFromState() {
       return {
         email: activeFirebaseUser.email || '',
@@ -1196,6 +1264,7 @@
         console.error('Local profile cache failed:', error);
       }
       renderAll();
+      refreshCloudBalance();
 
       if (profileError) {
         showToast('Signed in, but cloud profile could not load. Check Firestore setup and rules.');
@@ -2303,6 +2372,7 @@
         saveAppState();
         renderAll();
       }
+      creditGameReward('flappy', flappyScore);
       document.getElementById('flappyStatusLabel').textContent = 'Game Over';
       try {
         window.location.href = FLAPPY_OUT_AD_URL;
@@ -2746,6 +2816,7 @@
         appState.pianoBest = pianoScore;
         saveAppState();
       }
+      creditGameReward('piano', pianoScore);
       renderAll();
       markGameCanvasNeedsSync();
     }

@@ -7,6 +7,8 @@
 5. Add `joemerlucero.github.io` and any custom website domain under **Authentication → Settings → Authorized domains**.
 6. Register a test account. Firebase sends an email verification link; verify it and choose **I've verified** in the app. Alternatively, choose **Continue with Google** to sign in with a Google account.
 
-The browser app stores only the signed-in user's profile, preferences, and game scores in `users/{uid}`. Firestore rules do not allow client-written balances or withdrawal records. Game rewards and cash-outs are intentionally disabled until a trusted backend is deployed; do not enable payouts using client-side balance logic.
+The browser app stores only the signed-in user's profile, preferences, and game scores in `users/{uid}`. Firestore rules do not allow client-written balances or withdrawal records.
+
+The player balance is stored in Supabase and written only by the `balance` Edge Function. See `SUPABASE_SETUP.md`. Cash-outs are still disabled until a secure payout flow exists; do not move payout logic into the browser.
 
 The Firebase web configuration in `index.html` is public client configuration, not a service-account credential. Restrict its API key to the required Firebase APIs and your deployed website domains in Google Cloud Console.
