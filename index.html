@@ -1918,6 +1918,11 @@
       });
     }
 
+    function formatWithdrawalAmount(value) {
+      const amount = Number(value) || 0;
+      return `₱${amount.toFixed(2)}`;
+    }
+
     function withdrawalRowsHtml(rows) {
       return rows.map(row => {
         const notes = [];
@@ -1931,7 +1936,7 @@
         return `
           <div class="p-2 rounded-lg bg-obsidian-950/90 border border-white/10">
             <div class="flex items-center justify-between gap-2">
-              <span class="font-bold text-champagne-300">${escapeHtml(formatMicroBalance(Number(row.amount_php) || 0))}</span>
+              <span class="font-bold text-champagne-300">${escapeHtml(formatWithdrawalAmount(row.amount_php))}</span>
               ${withdrawalStatusBadge(row.status)}
             </div>
             <div class="text-slate-400 truncate">${escapeHtml(row.payment_method)} • ${escapeHtml(row.account_number)}</div>
