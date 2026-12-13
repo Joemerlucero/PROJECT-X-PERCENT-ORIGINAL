@@ -1,0 +1,87 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function ownsUser(userId) {
+      return request.auth != null
+        && request.auth.uid == userId
+        && request.auth.token.email_verified == true;
+    }
+
+    function validResellerProfile(profile) {
+      return profile == null
+        || (profile is map
+          && profile.keys().hasOnly(['name', 'location', 'contact'])
+          && profile.keys().hasAll(['name', 'location', 'contact'])
+          && profile.name is string
+          && profile.name.size() <= 100
+          && profile.location is string
+          && profile.location.size() <= 200
+          && profile.contact is string
+          && profile.contact.size() <= 100);
+    }
+
+    function validProfile() {
+      let data = request.resource.data;
+      return data.keys().hasOnly([
+          'email',
+          'displayName',
+          'currency',
+          'activeTab',
+          'activeGame',
+          'pianoSong',
+          'backingMusicEnabled',
+          'selectedFinish',
+          'flappyBest',
+          'pianoBest',
+          'muted',
+          'resellerProfile',
+          'updatedAt'
+        ])
+        && data.keys().hasAll([
+          'email',
+          'displayName',
+          'currency',
+          'activeTab',
+          'activeGame',
+          'pianoSong',
+          'backingMusicEnabled',
+          'selectedFinish',
+          'flappyBest',
+          'pianoBest',
+          'muted',
+          'resellerProfile',
+          'updatedAt'
+        ])
+        && data.email == request.auth.token.email
+        && data.displayName is string
+        && data.displayName.size() <= 100
+        && data.currency in ['PHP', 'USD']
+        && data.activeTab in ['shop', 'game', 'reseller', 'referrals']
+        && data.activeGame == 'menu'
+        && data.pianoSong is string
+        && data.pianoSong.size() <= 100
+        && data.backingMusicEnabled is bool
+        && data.selectedFinish in ['obsidian', 'champagne', 'amber']
+        && data.flappyBest is int
+        && data.flappyBest >= 0
+        && data.flappyBest <= 1000000
+        && data.pianoBest is int
+        && data.pianoBest >= 0
+        && data.pianoBest <= 1000000
+        && data.muted is bool
+        && validResellerProfile(data.resellerProfile)
+        && data.updatedAt == request.time;
+    }
+
+    match /users/{userId} {
+      allow read: if ownsUser(userId);
+      allow create, update: if ownsUser(userId) && validProfile();
+      allow delete: if false;
+
+      match /{document=**} {
+        allow read, write: if false;
+      }
+    }
+  }
+}

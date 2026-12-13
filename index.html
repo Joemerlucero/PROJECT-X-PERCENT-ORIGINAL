@@ -208,16 +208,6 @@
       display: none;
     }
 
-    .game-reward-pop {
-      animation: game-reward-pop 0.65s ease-out;
-    }
-
-    @keyframes game-reward-pop {
-      0% { transform: scale(0.9); opacity: 0.6; }
-      45% { transform: scale(1.12); opacity: 1; }
-      100% { transform: scale(1); opacity: 1; }
-    }
-
     @media (orientation: portrait) {
       .game-mode #view-game.game-fullscreen::after {
         position: fixed;
@@ -399,12 +389,12 @@
             PROJECT X PERCENT
           </h1>
           <p class="text-xs text-slate-400 mt-1">
-            Demo account: <span class="text-champagne-300 font-semibold">test</span> / <span class="text-champagne-300 font-semibold">test</span>
+            Sign in with your email address. New accounts must verify their email.
           </p>
         </div>
 
         <!-- Sign In / Register Switcher -->
-        <div class="grid grid-cols-2 gap-2 pt-1">
+        <div id="authModeSwitcher" class="grid grid-cols-2 gap-2 pt-1">
           <button id="loginModeBtn" type="button" onclick="setAuthMode('login')" class="btn-champagne py-2.5 text-xs">
             Sign In
           </button>
@@ -416,13 +406,13 @@
         <!-- Authentication Form -->
         <form id="authForm" onsubmit="handleAuthSubmit(event)" class="text-left space-y-3 pt-1">
           <div>
-            <label for="authUsername" class="block text-[11px] font-medium text-slate-300 mb-1">Username</label>
+            <label for="authUsername" class="block text-[11px] font-medium text-slate-300 mb-1">Email address</label>
             <input
               id="authUsername"
-              type="text"
-              value="test"
+              type="email"
               required
-              autocomplete="username"
+              autocomplete="email"
+              placeholder="you@example.com"
               class="w-full px-3.5 py-2.5 rounded-xl bg-obsidian-950/90 border border-white/10 focus:border-champagne-300/60 text-sm text-white outline-none"
             />
           </div>
@@ -432,8 +422,8 @@
             <input
               id="authPassword"
               type="password"
-              value="test"
               required
+              minlength="6"
               autocomplete="current-password"
               class="w-full px-3.5 py-2.5 rounded-xl bg-obsidian-950/90 border border-white/10 focus:border-champagne-300/60 text-sm text-white outline-none"
             />
@@ -443,6 +433,15 @@
             Access Dashboard
           </button>
         </form>
+
+        <div id="emailVerificationPanel" class="hidden space-y-2 rounded-xl border border-champagne-300/20 bg-obsidian-950/70 p-3 text-xs text-slate-300">
+          <p id="emailVerificationMessage">Check your inbox and verify your email address to continue.</p>
+          <div class="grid grid-cols-2 gap-2">
+            <button type="button" onclick="resendVerificationEmail()" class="btn-obsidian py-2 text-[10px]">Resend link</button>
+            <button type="button" onclick="checkEmailVerification()" class="btn-champagne py-2 text-[10px]">I've verified</button>
+          </div>
+          <button type="button" onclick="logoutUser()" class="w-full py-1 text-[10px] text-slate-400 underline">Use another email</button>
+        </div>
       </div>
     </section>
 
@@ -516,8 +515,8 @@
         </button>
 
         <button id="nav-game" type="button" onclick="selectView('game')" class="nav-tile">
-          <span class="text-[10px] font-semibold uppercase tracking-widest text-emerald-400">+0.00001 Reward</span>
-          <span class="font-editorial text-lg font-bold text-white leading-tight">Play &amp; Earn</span>
+          <span class="text-[10px] font-semibold uppercase tracking-widest text-emerald-400">Top Scores</span>
+          <span class="font-editorial text-lg font-bold text-white leading-tight">Play Games</span>
         </button>
 
         <button id="nav-reseller" type="button" onclick="selectView('reseller')" class="nav-tile">
@@ -604,7 +603,7 @@
       <section id="view-game" class="hidden space-y-3">
         <div id="gamePicker" class="lux-card p-4 space-y-3">
           <div class="text-center">
-            <p class="text-[10px] font-semibold uppercase tracking-[0.2em] text-champagne-300">Play &amp; Earn</p>
+            <p class="text-[10px] font-semibold uppercase tracking-[0.2em] text-champagne-300">Play Games</p>
             <h2 class="font-editorial text-2xl font-bold text-white leading-tight">Choose a Game</h2>
           </div>
 
@@ -632,7 +631,6 @@
             ← Games
           </button>
           <div class="min-w-0 flex items-center justify-end gap-2 text-right">
-            <span id="gameRewardNotice" class="hidden rounded-full border border-emerald-400/40 bg-emerald-500/15 px-2 py-1 text-[10px] font-bold text-emerald-300 tabular-nums-strict" role="status" aria-live="polite"></span>
             <div class="min-w-0">
               <div class="text-[8px] uppercase tracking-wider text-slate-400">Balance</div>
               <div id="gameBalanceDisplay" class="font-editorial text-sm font-bold text-champagne-300 tabular-nums-strict truncate">₱0</div>
@@ -664,7 +662,7 @@
                 Flappy Bird
               </h2>
               <p class="text-[11px] text-slate-400">
-                Tap canvas or Space • <span class="text-emerald-400 font-semibold">+0.00001</span> per pipe
+                Tap canvas or Space • <span class="text-emerald-400 font-semibold">+1 score</span> per pipe
               </p>
             </div>
 
@@ -695,7 +693,7 @@
                 </span>
               </div>
               <p class="text-[11px] text-slate-400">
-                Tap tiles or D F J K • <span class="text-emerald-400 font-semibold">+0.00001</span> / tile
+                Tap tiles or D F J K • <span class="text-emerald-400 font-semibold">+1 score</span> per tile
               </p>
             </div>
 
@@ -921,27 +919,37 @@
         Available: <strong id="modalBalanceText" class="text-champagne-300 tabular-nums-strict">₱0</strong>
       </p>
 
-      <input
-        id="withdrawInput"
-        type="number"
-        step="any"
-        min="0"
-        placeholder="Enter amount"
-        class="w-full px-3.5 py-2.5 rounded-xl bg-obsidian-950/90 border border-white/10 focus:border-champagne-300/60 text-sm text-white outline-none tabular-nums-strict"
-      />
+      <p class="rounded-xl border border-amber-400/20 bg-amber-400/10 p-3 text-xs leading-relaxed text-amber-100">
+        Cash-outs are temporarily unavailable while the secure payout backend is being set up. Game points are not withdrawable funds.
+      </p>
 
-      <button type="button" onclick="submitWithdraw()" class="btn-champagne w-full py-2.5 text-xs uppercase tracking-wider">
-        Confirm Withdrawal
+      <button type="button" onclick="closeWithdrawModal()" class="btn-champagne w-full py-2.5 text-xs uppercase tracking-wider">
+        Close
       </button>
     </div>
   </div>
 
+  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
   <script>
     // =========================================================================
     // 1. PERFUME BACKGROUND IMAGE WITH OBSIDIAN OVERLAY & FALLBACK
     // =========================================================================
     const PERFUME_BG_URL = 'https://images.unsplash.com/photo-1541643600914-78b084683601?auto=format&fit=crop&w=900&q=80';
     const FLAPPY_OUT_AD_URL = 'https://asiafilm.org/4/66f88c2542463f70593c9b445d836460';
+    const firebaseConfig = {
+      apiKey: "AIzaSyBeu3Ggwqu5IAPz8alXl-NR3ohmVk-ABQA",
+      authDomain: "joemer-ba80f.firebaseapp.com",
+      projectId: "joemer-ba80f",
+      storageBucket: "joemer-ba80f.firebasestorage.app",
+      messagingSenderId: "890726812781",
+      appId: "1:890726812781:web:b71f76553d6227a3b54364",
+      measurementId: "G-4BCV050M0K"
+    };
+    firebase.initializeApp(firebaseConfig);
+    const firebaseAuth = firebase.auth();
+    const firestore = firebase.firestore();
 
     // Loads external perfume photography safely and keeps pure obsidian fallback on failure
     function initPerfumeBackground() {
@@ -1011,13 +1019,10 @@
     // 3. STATE MANAGEMENT & LOCALSTORAGE PERSISTENCE
     // =========================================================================
     const STORAGE_KEY = 'px_percent_luxury_v5';
-    const REWARD_STEP_PHP = 0.00001;
     const PHP_TO_USD = 0.0175;
-
     const DEFAULT_STATE = {
       loggedIn: false,
-      currentUser: 'test',
-      users: { test: 'test' },
+      currentUser: '',
       balancePhp: 0,
       currency: 'PHP',
       activeTab: 'shop',
@@ -1031,11 +1036,13 @@
       resellerProfile: null
     };
 
+    let activeFirebaseUser = null;
+    let profileSyncTimer = null;
+
     function createDefaultState() {
       return {
         loggedIn: DEFAULT_STATE.loggedIn,
         currentUser: DEFAULT_STATE.currentUser,
-        users: { ...DEFAULT_STATE.users },
         balancePhp: DEFAULT_STATE.balancePhp,
         currency: DEFAULT_STATE.currency,
         activeTab: DEFAULT_STATE.activeTab,
@@ -1057,10 +1064,16 @@
         const parsed = JSON.parse(raw);
         return {
           ...createDefaultState(),
-          ...parsed,
+          currency: parsed.currency === 'USD' ? 'USD' : 'PHP',
+          activeTab: ['shop', 'game', 'reseller', 'referrals'].includes(parsed.activeTab) ? parsed.activeTab : 'shop',
           activeGame: parsed.activeTab === 'game' ? 'menu' : (parsed.activeGame || 'menu'),
-          users: { test: 'test', ...(parsed.users || {}) },
-          balancePhp: typeof parsed.balancePhp === 'number' && !isNaN(parsed.balancePhp) ? Math.max(0, parsed.balancePhp) : 0
+          pianoSong: parsed.pianoSong || 'let_it_be',
+          backingMusicEnabled: parsed.backingMusicEnabled !== false,
+          selectedFinish: ['obsidian', 'champagne', 'amber'].includes(parsed.selectedFinish) ? parsed.selectedFinish : 'obsidian',
+          flappyBest: Number.isFinite(parsed.flappyBest) ? Math.max(0, parsed.flappyBest) : 0,
+          pianoBest: Number.isFinite(parsed.pianoBest) ? Math.max(0, parsed.pianoBest) : 0,
+          muted: parsed.muted === true,
+          resellerProfile: parsed.resellerProfile && typeof parsed.resellerProfile === 'object' ? parsed.resellerProfile : null
         };
       } catch (e) {
         return createDefaultState();
@@ -1069,15 +1082,118 @@
 
     function saveAppState(reportHeight = true) {
       try {
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(appState));
+        localStorage.setItem(STORAGE_KEY, JSON.stringify({
+          ...appState,
+          loggedIn: false,
+          currentUser: '',
+          balancePhp: 0
+        }));
       } catch (e) {
         // Ignore storage errors
+      }
+      if (activeFirebaseUser && appState.loggedIn && activeFirebaseUser.emailVerified) {
+        clearTimeout(profileSyncTimer);
+        const uid = activeFirebaseUser.uid;
+        profileSyncTimer = setTimeout(() => {
+          syncUserProfile(uid).catch(error => {
+            if (activeFirebaseUser && activeFirebaseUser.uid === uid) {
+              console.error('Firestore profile sync failed:', error);
+              showToast('Could not sync your profile. Check your connection and Firestore setup.');
+            }
+          });
+        }, 500);
       }
       if (reportHeight) reportPxpHeight();
     }
 
     let appState = loadAppState();
     let authMode = 'login';
+
+    function profileDataFromState() {
+      return {
+        email: activeFirebaseUser.email || '',
+        displayName: appState.currentUser || activeFirebaseUser.email.split('@')[0],
+        currency: appState.currency,
+        activeTab: appState.activeTab,
+        activeGame: 'menu',
+        pianoSong: appState.pianoSong,
+        backingMusicEnabled: appState.backingMusicEnabled,
+        selectedFinish: appState.selectedFinish,
+        flappyBest: appState.flappyBest,
+        pianoBest: appState.pianoBest,
+        muted: appState.muted,
+        resellerProfile: appState.resellerProfile,
+        updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+      };
+    }
+
+    async function syncUserProfile(uid) {
+      if (!activeFirebaseUser || activeFirebaseUser.uid !== uid || !appState.loggedIn) return;
+      await firestore.collection('users').doc(uid).set(profileDataFromState(), { merge: true });
+    }
+
+    async function activateFirebaseSession(user) {
+      await user.getIdToken(true);
+      const snapshot = await firestore.collection('users').doc(user.uid).get();
+      if (!activeFirebaseUser || activeFirebaseUser.uid !== user.uid) return;
+
+      const data = snapshot.exists ? snapshot.data() : {};
+      const safeCurrency = data.currency === 'USD' ? 'USD' : 'PHP';
+      appState = {
+        ...createDefaultState(),
+        loggedIn: true,
+        currentUser: data.displayName || user.email.split('@')[0],
+        currency: safeCurrency,
+        activeTab: ['shop', 'game', 'reseller', 'referrals'].includes(data.activeTab) ? data.activeTab : 'shop',
+        activeGame: 'menu',
+        pianoSong: typeof data.pianoSong === 'string' ? data.pianoSong : 'let_it_be',
+        backingMusicEnabled: data.backingMusicEnabled !== false,
+        selectedFinish: ['obsidian', 'champagne', 'amber'].includes(data.selectedFinish) ? data.selectedFinish : 'obsidian',
+        flappyBest: Number.isInteger(data.flappyBest) ? Math.max(0, data.flappyBest) : 0,
+        pianoBest: Number.isInteger(data.pianoBest) ? Math.max(0, data.pianoBest) : 0,
+        muted: data.muted === true,
+        resellerProfile: data.resellerProfile && typeof data.resellerProfile === 'object' ? data.resellerProfile : null
+      };
+
+      localStorage.setItem(STORAGE_KEY, JSON.stringify({
+        ...appState,
+        loggedIn: false,
+        currentUser: '',
+        balancePhp: 0
+      }));
+      if (!snapshot.exists) await syncUserProfile(user.uid);
+      document.getElementById('emailVerificationPanel').classList.add('hidden');
+      document.getElementById('authForm').classList.remove('hidden');
+      document.getElementById('authModeSwitcher').classList.remove('hidden');
+      renderAll();
+    }
+
+    function showUnverifiedEmailState(user) {
+      appState.loggedIn = false;
+      appState.currentUser = user.email ? user.email.split('@')[0] : '';
+      document.getElementById('authForm').classList.add('hidden');
+      document.getElementById('authModeSwitcher').classList.add('hidden');
+      document.getElementById('emailVerificationMessage').textContent =
+        `A verification link was sent to ${user.email}. Verify your email, then select “I've verified”.`;
+      document.getElementById('emailVerificationPanel').classList.remove('hidden');
+      renderAll();
+    }
+
+    function authErrorMessage(error) {
+      const messages = {
+        'auth/invalid-email': 'Enter a valid email address.',
+        'auth/user-disabled': 'This account has been disabled.',
+        'auth/user-not-found': 'No account was found for that email.',
+        'auth/wrong-password': 'The email or password is incorrect.',
+        'auth/invalid-credential': 'The email or password is incorrect.',
+        'auth/email-already-in-use': 'An account already exists for that email.',
+        'auth/weak-password': 'Use a password with at least 6 characters.',
+        'auth/operation-not-allowed': 'Email/password sign-in is disabled. Enable it in Firebase Authentication settings.',
+        'auth/too-many-requests': 'Too many attempts. Please wait and try again.',
+        'auth/network-request-failed': 'Network error. Check your connection and try again.'
+      };
+      return messages[error.code] || 'Authentication failed. Please try again.';
+    }
 
     function showToast(message) {
       const banner = document.getElementById('toastBanner');
@@ -1118,34 +1234,6 @@
       document.getElementById('modalBalanceText').textContent = formattedBalance;
     }
 
-    function showGameBalanceReward() {
-      const notice = document.getElementById('gameRewardNotice');
-      const balance = document.getElementById('gameBalanceDisplay');
-      notice.textContent = `+${formatMicroBalance(REWARD_STEP_PHP)}`;
-      notice.classList.remove('hidden', 'game-reward-pop');
-      balance.classList.remove('game-reward-pop');
-      void notice.offsetWidth;
-      notice.classList.add('game-reward-pop');
-      balance.classList.add('game-reward-pop');
-
-      clearTimeout(showGameBalanceReward._timer);
-      showGameBalanceReward._timer = setTimeout(() => {
-        notice.classList.add('hidden');
-        notice.classList.remove('game-reward-pop');
-        balance.classList.remove('game-reward-pop');
-      }, 1600);
-    }
-
-    // Adds +0.00001 PHP reward and saves immediately in localStorage
-    function addRewardStep() {
-      appState.balancePhp = Number((appState.balancePhp + REWARD_STEP_PHP).toFixed(8));
-      saveAppState(false);
-      updateBalanceDisplays();
-      document.getElementById('flappyBestDisplay').textContent = String(appState.flappyBest || 0);
-      document.getElementById('pianoBestDisplay').textContent = String(appState.pianoBest || 0);
-      showGameBalanceReward();
-    }
-
     // =========================================================================
     // 4. AUTHENTICATION, NAVIGATION & UI RENDERING
     // =========================================================================
@@ -1156,64 +1244,101 @@
       document.getElementById('registerModeBtn').className = isReg ? 'btn-champagne py-2.5 text-xs' : 'btn-obsidian py-2.5 text-xs';
       document.getElementById('authSubmitBtn').textContent = isReg ? 'Create Account' : 'Access Dashboard';
 
-      const userInput = document.getElementById('authUsername');
-      const passInput = document.getElementById('authPassword');
-      if (!isReg) {
-        userInput.value = 'test';
-        passInput.value = 'test';
-      } else {
-        userInput.value = '';
-        passInput.value = '';
-      }
+      document.getElementById('authUsername').value = '';
+      document.getElementById('authPassword').value = '';
+      document.getElementById('authPassword').autocomplete = isReg ? 'new-password' : 'current-password';
+      document.getElementById('emailVerificationPanel').classList.add('hidden');
       reportPxpHeight();
     }
 
-    function handleAuthSubmit(event) {
+    async function handleAuthSubmit(event) {
       event.preventDefault();
-      const username = document.getElementById('authUsername').value.trim();
+      const email = document.getElementById('authUsername').value.trim().toLowerCase();
       const password = document.getElementById('authPassword').value;
 
-      if (!username || !password) {
-        showToast('Enter username and password.');
+      if (!email || !password) {
+        showToast('Enter your email and password.');
         return;
       }
 
       if (authMode === 'register') {
-        if (password.length < 3) {
-          showToast('Password must be at least 3 characters.');
+        if (password.length < 6) {
+          showToast('Use a password with at least 6 characters.');
           return;
         }
-        appState.users[username] = password;
-        appState.currentUser = username;
-        appState.loggedIn = true;
-        saveAppState();
-        renderAll();
-        showToast(`Account created for @${username}`);
+        try {
+          const credential = await firebaseAuth.createUserWithEmailAndPassword(email, password);
+          activeFirebaseUser = credential.user;
+          try {
+            await credential.user.sendEmailVerification();
+            showUnverifiedEmailState(credential.user);
+            showToast('Verification link sent. Check your email.');
+          } catch (error) {
+            showUnverifiedEmailState(credential.user);
+            document.getElementById('emailVerificationMessage').textContent =
+              `Could not send the verification link to ${email}. Choose “Resend link” to try again.`;
+            showToast(`Account created, but the verification email could not be sent: ${authErrorMessage(error)}`);
+          }
+        } catch (error) {
+          showToast(authErrorMessage(error));
+        }
         return;
       }
 
-      if (appState.users[username] && appState.users[username] === password) {
-        appState.currentUser = username;
-        appState.loggedIn = true;
-        saveAppState();
-        renderAll();
-        showToast(`Signed in as @${username}`);
-      } else {
-        showToast('Invalid credentials. Use test / test or register.');
+      try {
+        await firebaseAuth.signInWithEmailAndPassword(email, password);
+      } catch (error) {
+        showToast(authErrorMessage(error));
       }
     }
 
-    function logoutUser() {
+    async function resendVerificationEmail() {
+      if (!activeFirebaseUser || activeFirebaseUser.emailVerified) {
+        showToast('Sign in to the account that needs verification first.');
+        return;
+      }
+      try {
+        await activeFirebaseUser.sendEmailVerification();
+        showToast('A new verification link was sent.');
+      } catch (error) {
+        showToast(authErrorMessage(error));
+      }
+    }
+
+    async function checkEmailVerification() {
+      const user = firebaseAuth.currentUser;
+      if (!user) {
+        showToast('Sign in again after verifying your email.');
+        return;
+      }
+      try {
+        await user.reload();
+        const refreshedUser = firebaseAuth.currentUser;
+        if (!refreshedUser.emailVerified) {
+          showToast('Email is not verified yet. Open the link in your inbox.');
+          return;
+        }
+        activeFirebaseUser = refreshedUser;
+        await activateFirebaseSession(refreshedUser);
+        showToast('Email verified. You are signed in.');
+      } catch (error) {
+        showToast(authErrorMessage(error));
+      }
+    }
+
+    async function logoutUser() {
       flappyRunning = false;
       pianoRunning = false;
       stopBackingMelodyLoop();
       resetBackingTrackToStart();
       flappyPrevTime = null;
       pianoPrevTime = null;
-      appState.loggedIn = false;
-      saveAppState();
-      renderAll();
-      showToast('Signed out.');
+      try {
+        await firebaseAuth.signOut();
+        showToast('Signed out.');
+      } catch (error) {
+        showToast(authErrorMessage(error));
+      }
     }
 
     function toggleCurrency() {
@@ -1355,7 +1480,6 @@
     }
 
     function openWithdrawModal() {
-      document.getElementById('withdrawInput').value = '';
       document.getElementById('withdrawModal').classList.remove('hidden');
       reportPxpHeight();
     }
@@ -1365,29 +1489,11 @@
       reportPxpHeight();
     }
 
-    function submitWithdraw() {
-      const rawVal = parseFloat(document.getElementById('withdrawInput').value);
-      if (isNaN(rawVal) || rawVal <= 0) {
-        showToast('Enter a valid amount.');
-        return;
-      }
-      const amountInPhp = appState.currency === 'PHP' ? rawVal : rawVal / PHP_TO_USD;
-      if (amountInPhp > appState.balancePhp + 1e-12) {
-        showToast('Insufficient balance.');
-        return;
-      }
-      appState.balancePhp = Math.max(0, Number((appState.balancePhp - amountInPhp).toFixed(8)));
-      saveAppState();
-      renderAll();
-      closeWithdrawModal();
-      showToast('Withdrawal submitted.');
-    }
-
     function renderAll() {
       document.getElementById('loginPage').classList.toggle('hidden', appState.loggedIn);
       document.getElementById('dashboardPage').classList.toggle('hidden', !appState.loggedIn);
 
-      document.getElementById('activeAccountLabel').textContent = `@${appState.currentUser || 'test'}`;
+      document.getElementById('activeAccountLabel').textContent = `@${appState.currentUser || 'account'}`;
       document.getElementById('currencyBtn').textContent = appState.currency;
 
       updateBalanceDisplays();
@@ -2122,9 +2228,9 @@
           if (flappyScore > (appState.flappyBest || 0)) {
             appState.flappyBest = flappyScore;
           }
-          addRewardStep();
+          saveAppState(false);
           playSimpleSynthTone(920, 0.08, 'sine', 0.05);
-          flappyPopups.push({ text: '+0.00001', x: bird.x, y: bird.y - 12, alpha: 1 });
+          flappyPopups.push({ text: '+1', x: bird.x, y: bird.y - 12, alpha: 1 });
         }
 
         const padX = 6;
@@ -2260,7 +2366,7 @@
         fCtx.fillStyle = '#F5F3EE';
         fCtx.font = '600 12px "Plus Jakarta Sans", sans-serif';
         fCtx.fillText(
-          flappyOver ? `Pipes: ${flappyScore}  •  Tap to Retry` : 'Tap to Flap & Start (+0.00001 / pipe)',
+          flappyOver ? `Pipes: ${flappyScore}  •  Tap to Retry` : 'Tap to Flap & Start (+1 score / pipe)',
           flappyCanvas.width / 2,
           Math.round(skyBottom * 0.42) + 25
         );
@@ -2680,12 +2786,12 @@
       const notes = getCurrentSongNotes();
       const noteName = notes[pianoNoteIndex % notes.length];
       pianoNoteIndex = (pianoNoteIndex + 1) % notes.length;
-      addRewardStep();
+      saveAppState(false);
 
       const laneW = pianoCanvas.width / PIANO_LANES;
       const comboTag = pianoCombo >= 5 ? ` • ${pianoCombo}x` : '';
       pianoPopups.push({
-        text: `+0.00001 (${noteName})${comboTag}`,
+        text: `+1 (${noteName})${comboTag}`,
         x: laneIndex * laneW + laneW / 2,
         y: Math.max(32, tile.y + tile.h / 2),
         alpha: 1
@@ -3097,7 +3203,34 @@
 
     // Initialize UI and animation loop
     setAuthMode('login');
+    saveAppState(false);
     renderAll();
+    firebaseAuth.onAuthStateChanged(user => {
+      activeFirebaseUser = user;
+      if (!user) {
+        clearTimeout(profileSyncTimer);
+        appState = createDefaultState();
+        document.getElementById('emailVerificationPanel').classList.add('hidden');
+        document.getElementById('authForm').classList.remove('hidden');
+        document.getElementById('authModeSwitcher').classList.remove('hidden');
+        renderAll();
+        return;
+      }
+
+      if (!user.emailVerified) {
+        showUnverifiedEmailState(user);
+        return;
+      }
+
+      activateFirebaseSession(user).catch(error => {
+        console.error('Firebase profile load failed:', error);
+        if (activeFirebaseUser && activeFirebaseUser.uid === user.uid) {
+          appState = createDefaultState();
+          renderAll();
+          showToast('Could not load your profile. Check Firestore setup and access rules.');
+        }
+      });
+    });
     syncFlappyCanvasSize();
     syncPianoCanvasSize();
     requestAnimationFrame(mainLoop);
