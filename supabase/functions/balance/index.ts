@@ -98,6 +98,95 @@ Deno.serve(async (req) => {
     return json({ balancePhp: Number(data ?? 0) });
   }
 
+  // The bell list: announcements for everyone plus this player's own
+  // withdrawal events (request sent, then approved or rejected).
+  if (body.action === 'notifications') {
+    const [announcementsRes, withdrawalsRes, rowRes] = await Promise.all([
+      db
+        .from('announcements')
+        .select('id, title, message, created_at')
+        .order('created_at', { ascending: false })
+        .limit(20),
+      db
+        .from('withdrawals')
+        .select('id, amount_php, status, created_at, reviewed_at, admin_note')
+        .eq('firebase_uid', user.localId)
+        .order('created_at', { ascending: false })
+        .limit(20),
+      db
+        .from('balances')
+        .select('notifications_read_at')
+        .eq('firebase_uid', user.localId)
+        .maybeSingle(),
+    ]);
+
+    if (announcementsRes.error) {
+      return json({ error: 'notifications_failed', detail: announcementsRes.error.message }, 500);
+    }
+    if (withdrawalsRes.error) {
+      return json({ error: 'notifications_failed', detail: withdrawalsRes.error.message }, 500);
+    }
+
+    const readAt = Date.parse(String(rowRes.data?.notifications_read_at ?? '')) || 0;
+    const items: Record<string, unknown>[] = [];
+
+    for (const row of announcementsRes.data ?? []) {
+      items.push({
+        id: `announcement-${row.id}`,
+        kind: 'announcement',
+        title: row.title,
+        body: row.message,
+        time: row.created_at,
+      });
+    }
+
+    const money = (value: unknown) => Number(value ?? 0).toFixed(2);
+    for (const row of withdrawalsRes.data ?? []) {
+      items.push({
+        id: `withdrawal-${row.id}`,
+        kind: 'withdrawal',
+        status: 'Pending',
+        amountPhp: money(row.amount_php),
+        title: `Withdrawal ₱${money(row.amount_php)} is pending`,
+        body: 'The admin is still reviewing your request.',
+        time: row.created_at,
+      });
+      if (row.reviewed_at && (row.status === 'Success' || row.status === 'Rejected')) {
+        const ok = row.status === 'Success';
+        items.push({
+          id: `withdrawal-${row.id}-review`,
+          kind: 'withdrawal',
+          status: row.status,
+          amountPhp: money(row.amount_php),
+          title: ok
+            ? `Withdrawal ₱${money(row.amount_php)} was approved`
+            : `Withdrawal ₱${money(row.amount_php)} was rejected`,
+          body: row.admin_note
+            ? String(row.admin_note)
+            : ok
+              ? 'The money was sent to your account.'
+              : 'The amount went back to your balance.',
+          time: row.reviewed_at,
+        });
+      }
+    }
+
+    items.sort((a, b) => (Date.parse(String(b.time)) || 0) - (Date.parse(String(a.time)) || 0));
+    const unread = items.filter(item => (Date.parse(String(item.time)) || 0) > readAt).length;
+
+    return json({ ok: true, items: items.slice(0, 30), unread });
+  }
+
+  // Marks every notification as seen, so the red badge goes away.
+  if (body.action === 'notifications_read') {
+    const { error } = await db
+      .from('balances')
+      .update({ notifications_read_at: new Date().toISOString() })
+      .eq('firebase_uid', user.localId);
+    if (error) return json({ error: 'notifications_failed', detail: error.message }, 500);
+    return json({ ok: true });
+  }
+
   if (body.action === 'credit') {
     if (!body.game || !ALLOWED_GAMES.has(body.game)) return json({ error: 'invalid_game' }, 400);
     const points = Math.floor(Number(body.score) || 0);

@@ -518,9 +518,44 @@
           </div>
         </div>
 
-        <button type="button" onclick="logoutUser()" class="btn-obsidian px-3 py-2 text-[11px] shrink-0">
-          Sign Out
-        </button>
+        <div class="flex items-center gap-1.5 shrink-0">
+          <!-- Notification Bell -->
+          <div class="relative">
+            <button
+              id="notifBellBtn"
+              type="button"
+              onclick="toggleNotifPanel(event)"
+              aria-label="Notifications"
+              class="btn-obsidian relative px-2.5 py-2"
+            >
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="text-champagne-300">
+                <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"></path>
+                <path d="M13.73 21a2 2 0 0 1-3.46 0"></path>
+              </svg>
+              <span id="notifBadge" class="hidden absolute -top-1.5 -right-1.5 min-w-[17px] h-[17px] px-1 rounded-full bg-rose-500 text-white text-[9px] font-bold flex items-center justify-center leading-none">0</span>
+            </button>
+
+            <div
+              id="notifPanel"
+              onclick="event.stopPropagation()"
+              class="hidden absolute right-0 mt-2 w-72 sm:w-80 lux-card p-3 space-y-2 z-50 border border-champagne-300/50"
+            >
+              <div class="flex items-center justify-between border-b border-white/10 pb-2">
+                <span class="text-xs font-bold text-champagne-300">Notifications</span>
+                <button type="button" onclick="loadNotifications()" class="text-[11px] text-emerald-400 hover:underline font-semibold">
+                  Refresh
+                </button>
+              </div>
+              <div id="notifList" class="max-h-64 overflow-y-auto space-y-2 text-[11px]">
+                <p class="text-slate-500">Loading...</p>
+              </div>
+            </div>
+          </div>
+
+          <button type="button" onclick="logoutUser()" class="btn-obsidian px-3 py-2 text-[11px] shrink-0">
+            Sign Out
+          </button>
+        </div>
       </header>
 
       <!-- Micro-Balance & Withdraw Bar -->
@@ -1434,6 +1469,7 @@
       renderAll();
       refreshCloudBalance();
       loadMyWithdrawals();
+      loadNotifications();
 
       if (profileError) {
         showToast('Signed in, but cloud profile could not load. Check Firestore setup and rules.');
@@ -1905,6 +1941,7 @@
       // Shows a refund at once if the admin rejected an earlier request.
       refreshCloudBalance();
       loadMyWithdrawals();
+      loadNotifications();
       reportPxpHeight();
     }
 
@@ -2000,9 +2037,97 @@
       }
     }
 
+    // =========================================================================
+    // Notification bell: announcements and withdrawal status changes
+    // =========================================================================
+    let notifOpen = false;
+
+    function notifTimeLabel(value) {
+      const date = new Date(value || '');
+      if (!value || isNaN(date.getTime())) return '';
+      const seconds = Math.max(0, Math.floor((Date.now() - date.getTime()) / 1000));
+      if (seconds < 60) return 'Just now';
+      if (seconds < 3600) return `${Math.floor(seconds / 60)}m ago`;
+      if (seconds < 86400) return `${Math.floor(seconds / 3600)}h ago`;
+      if (seconds < 604800) return `${Math.floor(seconds / 86400)}d ago`;
+      return formatWithdrawalDate(value);
+    }
+
+    function renderNotifBadge(unread) {
+      const badge = document.getElementById('notifBadge');
+      if (!badge) return;
+      const count = Math.max(0, Number(unread) || 0);
+      badge.textContent = count > 9 ? '9+' : String(count);
+      badge.classList.toggle('hidden', count === 0);
+    }
+
+    function notifRowsHtml(items) {
+      if (!items.length) {
+        return '<p class="text-slate-500">No notifications yet. Announcements and withdrawal updates show here.</p>';
+      }
+      return items.map(item => {
+        const status = item.status === 'Success' ? 'Success' : item.status === 'Rejected' ? 'Rejected' : 'Pending';
+        const border =
+          item.kind === 'announcement' ? 'border-champagne-300/50'
+            : status === 'Success' ? 'border-emerald-400/50'
+              : status === 'Rejected' ? 'border-rose-400/50'
+                : 'border-amber-300/50';
+        const label = item.kind === 'announcement' ? 'Announcement' : status;
+        return `
+          <div class="rounded-lg border-l-2 ${border} bg-obsidian-950/80 p-2 space-y-1">
+            <div class="flex items-start justify-between gap-2">
+              <span class="font-semibold text-white leading-snug">${escapeHtml(item.title || '')}</span>
+              <span class="text-[9px] text-slate-500 shrink-0">${escapeHtml(notifTimeLabel(item.time))}</span>
+            </div>
+            <div class="text-slate-300 leading-relaxed">${escapeHtml(item.body || '')}</div>
+            <div class="text-[9px] uppercase tracking-wider text-slate-500">${escapeHtml(label)}</div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    // Reads the bell list. Sends the "seen" mark when the player opens it.
+    async function loadNotifications(options = {}) {
+      if (!activeFirebaseUser) return;
+      const list = document.getElementById('notifList');
+      try {
+        const data = await supabaseBalanceRequest('notifications');
+        const items = data && Array.isArray(data.items) ? data.items : [];
+        renderNotifBadge(data ? data.unread : 0);
+        if (list) list.innerHTML = notifRowsHtml(items);
+        if (options.markRead) {
+          await supabaseBalanceRequest('notifications_read');
+          renderNotifBadge(0);
+        }
+      } catch (error) {
+        if (list) list.innerHTML = '<p class="text-slate-500">Could not load notifications.</p>';
+      }
+    }
+
+    function toggleNotifPanel(event) {
+      if (event) event.stopPropagation();
+      notifOpen = !notifOpen;
+      const panel = document.getElementById('notifPanel');
+      if (panel) panel.classList.toggle('hidden', !notifOpen);
+      if (notifOpen) loadNotifications({ markRead: true });
+    }
+
+    document.addEventListener('click', event => {
+      const panel = document.getElementById('notifPanel');
+      const bell = document.getElementById('notifBellBtn');
+      if (!notifOpen || !panel || !bell) return;
+      if (!panel.contains(event.target) && !bell.contains(event.target)) {
+        notifOpen = false;
+        panel.classList.add('hidden');
+      }
+    });
+
     // Picks up new Pending, Success or Rejected status when the player comes back.
     document.addEventListener('visibilitychange', () => {
-      if (!document.hidden && activeFirebaseUser) loadMyWithdrawals();
+      if (!document.hidden && activeFirebaseUser) {
+        loadMyWithdrawals();
+        loadNotifications();
+      }
     });
 
     async function submitWithdrawal(event) {

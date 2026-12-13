@@ -72,6 +72,8 @@ Deno.serve(async (req) => {
     decision?: string;
     referenceNumber?: string;
     adminNote?: string;
+    title?: string;
+    message?: string;
   } = {};
   try {
     body = await req.json();
@@ -80,7 +82,7 @@ Deno.serve(async (req) => {
   }
 
   if (body.action === 'overview') {
-    const [usersRes, withdrawalsRes] = await Promise.all([
+    const [usersRes, withdrawalsRes, announcementsRes] = await Promise.all([
       db
         .from('balances')
         .select('firebase_uid, email, balance_php, total_points, updated_at')
@@ -91,6 +93,11 @@ Deno.serve(async (req) => {
         .select('id, firebase_uid, email, amount_php, payment_method, account_number, status, reference_number, admin_note, created_at, reviewed_at')
         .order('created_at', { ascending: false })
         .limit(500),
+      db
+        .from('announcements')
+        .select('id, title, message, created_at')
+        .order('created_at', { ascending: false })
+        .limit(20),
     ]);
 
     if (usersRes.error) return json({ error: 'users_failed', detail: usersRes.error.message }, 500);
@@ -101,8 +108,25 @@ Deno.serve(async (req) => {
     return json({
       users: usersRes.data ?? [],
       withdrawals: withdrawalsRes.data ?? [],
+      announcements: announcementsRes.error ? [] : (announcementsRes.data ?? []),
       serverTime: new Date().toISOString(),
     });
+  }
+
+  // Posts an announcement. Every player sees it in the notification bell.
+  if (body.action === 'announce') {
+    const title = String(body.title || '').trim();
+    const message = String(body.message || '').trim();
+    if (title.length < 3) return json({ error: 'invalid_title' }, 400);
+    if (message.length < 3) return json({ error: 'invalid_message' }, 400);
+
+    const { data, error } = await db
+      .from('announcements')
+      .insert({ title: title.slice(0, 80), message: message.slice(0, 500) })
+      .select('id, title, message, created_at')
+      .single();
+    if (error) return json({ error: 'announce_failed', detail: error.message }, 500);
+    return json({ ok: true, announcement: data });
   }
 
   if (body.action === 'review') {

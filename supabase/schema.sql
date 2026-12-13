@@ -257,3 +257,25 @@ grant execute on function public.request_withdrawal(text, text, numeric, text, t
 revoke all on function public.review_withdrawal(uuid, text, text, text) from public;
 revoke all on function public.review_withdrawal(uuid, text, text, text) from anon, authenticated;
 grant execute on function public.review_withdrawal(uuid, text, text, text) to service_role;
+
+-- ============================================================================
+-- Announcements and the player notification bell
+-- The bell shows announcements from the admin panel plus the player's own
+-- withdrawal status changes. notifications_read_at marks what the player
+-- has already seen.
+-- ============================================================================
+
+create table if not exists public.announcements (
+  id uuid primary key default gen_random_uuid(),
+  title text not null,
+  message text not null,
+  created_at timestamptz not null default now()
+);
+
+create index if not exists announcements_created_idx
+  on public.announcements (created_at desc);
+
+alter table public.announcements enable row level security;
+
+alter table public.balances
+  add column if not exists notifications_read_at timestamptz not null default now();
