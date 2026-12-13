@@ -1456,7 +1456,9 @@
       if (!rect.width || !rect.height) return;
       const chip = document.createElement('span');
       chip.className = 'reward-float';
-      chip.textContent = `+${formatMicroBalance(REWARD_PHP_PER_POINT)}`;
+      const isPhp = appState.currency === 'PHP';
+      const rewardShown = isPhp ? REWARD_PHP_PER_POINT : REWARD_PHP_PER_POINT * PHP_TO_USD;
+      chip.textContent = `+${isPhp ? '₱' : '$'}${rewardShown.toFixed(2)}`;
       chip.style.left = `${rect.left + rect.width / 2}px`;
       chip.style.top = `${rect.top}px`;
       document.body.appendChild(chip);
