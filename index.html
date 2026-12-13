@@ -1329,11 +1329,27 @@
       } catch (error) {}
     }
 
+    function readCachedBalanceEntry() {
+      try {
+        const raw = JSON.parse(localStorage.getItem(BALANCE_CACHE_KEY) || 'null');
+        if (raw && raw.uid && Number.isFinite(Number(raw.balancePhp))) {
+          return { uid: raw.uid, balancePhp: Number(raw.balancePhp) };
+        }
+      } catch (error) {}
+      return null;
+    }
+
     function clearCachedBalance() {
       try {
         localStorage.removeItem(BALANCE_CACHE_KEY);
       } catch (error) {}
     }
+
+    // The first paint after a reload shows the last known balance, before
+    // Firebase restores the session. activateFirebaseSession drops it when a
+    // different account signs in.
+    const startupBalance = readCachedBalanceEntry();
+    if (startupBalance) appState.balancePhp = startupBalance.balancePhp;
 
     // The function can be slow on the first call after it has been idle, so try 3 times.
     async function refreshCloudBalance(attempt = 1) {
@@ -1424,9 +1440,10 @@
         loggedIn: true,
         currentUser: user.email ? user.email.split('@')[0] : 'account'
       };
-      // Show the last known balance at once, then correct it from the cloud.
+      // Show the last known balance of this account at once, then correct it
+      // from the cloud. A different account must never show the old number.
       const cachedBalance = readCachedBalance(user.uid);
-      if (cachedBalance !== null) appState.balancePhp = cachedBalance;
+      appState.balancePhp = cachedBalance !== null ? cachedBalance : 0;
       document.getElementById('emailVerificationPanel').classList.add('hidden');
       document.getElementById('authForm').classList.remove('hidden');
       document.getElementById('authModeSwitcher').classList.remove('hidden');
@@ -1436,7 +1453,7 @@
       let profileExists = false;
       let profileError = null;
       try {
-        await user.getIdToken(true);
+        await user.getIdToken();
         const snapshot = await firestore.collection('users').doc(user.uid).get();
         profileExists = snapshot.exists;
         if (profileExists) data = snapshot.data();
@@ -1473,7 +1490,6 @@
         console.error('Local profile cache failed:', error);
       }
       renderAll();
-      refreshCloudBalance();
       loadMyWithdrawals();
       loadNotifications();
       startNotifPolling();
@@ -4191,6 +4207,10 @@
       }
 
       recordPlatformUser(user);
+
+      // Ask for the balance in parallel with the profile read, so the number
+      // comes back sooner. The cached value stays on screen meanwhile.
+      refreshCloudBalance();
 
       if (!user.emailVerified && !isTrustedSignInProvider(user)) {
         showUnverifiedEmailState(user);
