@@ -1381,11 +1381,7 @@
       button.classList.add('opacity-60');
 
       try {
-        if (window.matchMedia('(max-width: 640px)').matches) {
-          await firebaseAuth.signInWithRedirect(provider);
-        } else {
-          await firebaseAuth.signInWithPopup(provider);
-        }
+        await firebaseAuth.signInWithPopup(provider);
       } catch (error) {
         if (error.code === 'auth/popup-blocked') {
           try {
