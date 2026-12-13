@@ -2698,6 +2698,14 @@
     const pianoCanvas = document.getElementById('pianoCanvas');
     const pCtx = pianoCanvas.getContext('2d');
 
+    // The board can change size without a window resize (fullscreen, mobile bars),
+    // and a stale canvas size made correct taps land in the wrong place.
+    if (typeof ResizeObserver === 'function') {
+      const gameCanvasObserver = new ResizeObserver(() => markGameCanvasNeedsSync());
+      gameCanvasObserver.observe(pianoCanvas);
+      gameCanvasObserver.observe(flappyCanvas);
+    }
+
     const PIANO_LANES = 4;
     const PIANO_KEYS = ['D', 'F', 'J', 'K'];
     const PIANO_BASE_SPEED = 2.25;
@@ -2731,8 +2739,14 @@
         const w = Math.max(280, Math.round(rect.width || 390));
         const h = Math.max(180, Math.round(rect.height || 356));
         if (pianoCanvas.width !== w || pianoCanvas.height !== h) {
+          const oldH = pianoCanvas.height || h;
           pianoCanvas.width = w;
           pianoCanvas.height = h;
+          // Keep the tiles where the player sees them when the board is resized mid-round.
+          if (oldH > 0 && oldH !== h) {
+            const k = h / oldH;
+            for (let i = 0; i < pianoTiles.length; i++) pianoTiles[i].y *= k;
+          }
         }
       } catch (e) {}
     }
@@ -2956,8 +2970,10 @@
       }
 
       const hasY = typeof tapY === 'number' && isFinite(tapY);
-      const Y_TOLERANCE = 26;
-      const FORGIVENESS = 60;
+      // A wide window: the tap counts when the finger is near the tile, so a
+      // correct but slightly high or low press no longer ends the round.
+      const Y_TOLERANCE = 46;
+      const FORGIVENESS = 120;
 
       let hitTile = null;
       let hitFeint = false;
@@ -3021,8 +3037,10 @@
         }
       }
 
-      if (pianoRunning) {
-        endPianoRound(`Wrong key (${PIANO_KEYS[laneIndex]})`);
+      // An early or empty tap no longer ends the round. The player only loses
+      // when a tile slides off the bottom without a tap.
+      if (!hasY && pianoRunning) {
+        playSimpleSynthTone(220, 0.05, 'sine', 0.025);
       }
     }
 
@@ -3107,7 +3125,8 @@
       const notes = getCurrentSongNotes();
       const noteName = notes[pianoNoteIndex % notes.length];
       pianoNoteIndex = (pianoNoteIndex + 1) % notes.length;
-      saveAppState(false);
+      // Save every few points only: a write per tile made fast rounds stutter.
+      if (pianoScore % 5 === 0) saveAppState(false);
 
       const laneW = pianoCanvas.width / PIANO_LANES;
       const comboTag = pianoCombo >= 5 ? ` • ${pianoCombo}x` : '';
@@ -3146,6 +3165,8 @@
     }
 
     function handlePianoPointer(clientX, clientY) {
+      // Judge against the size on screen right now, not a size from before a resize.
+      syncPianoCanvasSize();
       const rect = pianoCanvas.getBoundingClientRect();
       if (!rect.width || !rect.height) return;
       const relX = Math.max(0, Math.min(rect.width - 1, clientX - rect.left));
@@ -3224,7 +3245,8 @@
 
       for (let i = pianoTiles.length - 1; i >= 0; i--) {
         const t = pianoTiles[i];
-        if (!t.isFeint && !t.tapped && t.y + t.h >= pianoCanvas.height) {
+        // Small grace: a tile counts as missed only after it fully leaves the board.
+        if (!t.isFeint && !t.tapped && t.y + t.h >= pianoCanvas.height + 16) {
           endPianoRound('Missed a tile');
           return;
         }
