@@ -434,6 +434,31 @@
           </button>
         </form>
 
+        <div class="flex items-center gap-3 text-[10px] uppercase tracking-widest text-slate-500">
+          <span class="h-px flex-1 bg-white/10"></span>
+          <span>or</span>
+          <span class="h-px flex-1 bg-white/10"></span>
+        </div>
+        <button
+          id="googleSignInBtn"
+          type="button"
+          onclick="handleGoogleSignIn()"
+          class="w-full flex items-center justify-center gap-2.5 rounded-xl border border-white/15 bg-white px-4 py-3 text-xs font-semibold text-slate-800 transition hover:bg-slate-100 focus:outline-none focus:ring-2 focus:ring-champagne-300"
+        >
+          <svg aria-hidden="true" viewBox="0 0 48 48" class="h-4 w-4">
+            <path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5Z" />
+            <path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.74 7.18l7.28 5.65c4.25-3.92 7.5-9.72 7.5-17.3Z" transform="translate(0 0)" />
+            <path fill="#FBBC05" d="M10.53 28.59a14.4 14.4 0 0 1 0-9.18l-7.98-6.19a23.9 23.9 0 0 0 0 21.56l7.98-6.19Z" transform="translate(0 0)" />
+            <path fill="#34A853" d="M24 48c6.47 0 11.92-2.13 15.9-5.8l-7.28-5.65c-2.03 1.36-4.62 2.17-8.62 2.17-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48Z" transform="translate(0 0)" />
+          </svg>
+          <span>Continue with Google</span>
+        </button>
+
+        <div id="googleAccountLinkNotice" class="hidden rounded-xl border border-champagne-300/20 bg-obsidian-950/70 p-3 text-left text-xs leading-relaxed text-slate-300">
+          <p>This Google email already has an account. Enter its password above and sign in to link Google for next time.</p>
+          <button type="button" onclick="cancelGoogleAccountLink()" class="mt-2 text-[10px] text-slate-400 underline">Cancel</button>
+        </div>
+
         <div id="emailVerificationPanel" class="hidden space-y-2 rounded-xl border border-champagne-300/20 bg-obsidian-950/70 p-3 text-xs text-slate-300">
           <p id="emailVerificationMessage">Check your inbox and verify your email address to continue.</p>
           <div class="grid grid-cols-2 gap-2">
@@ -1038,6 +1063,8 @@
 
     let activeFirebaseUser = null;
     let profileSyncTimer = null;
+    let pendingGoogleCredential = null;
+    let pendingGoogleEmail = '';
 
     function createDefaultState() {
       return {
@@ -1221,6 +1248,9 @@
         'auth/email-already-in-use': 'An account already exists for that email.',
         'auth/weak-password': 'Use a password with at least 6 characters.',
         'auth/operation-not-allowed': 'Email/password sign-in is disabled. Enable it in Firebase Authentication settings.',
+        'auth/unauthorized-domain': 'This website domain is not authorized in Firebase Authentication settings.',
+        'auth/operation-not-supported-in-this-environment': 'Google sign-in is not supported in this browser. Try opening the site in your browser.',
+        'auth/web-storage-unsupported': 'Your browser is blocking sign-in storage. Allow cookies/site data and try again.',
         'auth/too-many-requests': 'Too many attempts. Please wait and try again.',
         'auth/network-request-failed': 'Network error. Check your connection and try again.'
       };
@@ -1318,10 +1348,96 @@
       }
 
       try {
-        await firebaseAuth.signInWithEmailAndPassword(email, password);
+        if (pendingGoogleCredential && email !== pendingGoogleEmail) {
+          showToast(`Sign in with ${pendingGoogleEmail} to link Google.`);
+          return;
+        }
+        const credential = await firebaseAuth.signInWithEmailAndPassword(email, password);
+        if (pendingGoogleCredential) {
+          if (!credential.user.emailVerified) {
+            showToast('Verify this email before linking Google.');
+            return;
+          }
+          await credential.user.linkWithCredential(pendingGoogleCredential);
+          pendingGoogleCredential = null;
+          pendingGoogleEmail = '';
+          document.getElementById('googleAccountLinkNotice').classList.add('hidden');
+          showToast('Google sign-in linked to your account.');
+        }
       } catch (error) {
-        showToast(authErrorMessage(error));
+        if (error.code === 'auth/account-exists-with-different-credential') {
+          showGoogleAccountLinkPrompt(error);
+        } else {
+          showToast(authErrorMessage(error));
+        }
       }
+    }
+
+    async function handleGoogleSignIn() {
+      const button = document.getElementById('googleSignInBtn');
+      const provider = new firebase.auth.GoogleAuthProvider();
+      provider.setCustomParameters({ prompt: 'select_account' });
+      button.disabled = true;
+      button.classList.add('opacity-60');
+
+      try {
+        if (window.matchMedia('(max-width: 640px)').matches) {
+          await firebaseAuth.signInWithRedirect(provider);
+        } else {
+          await firebaseAuth.signInWithPopup(provider);
+        }
+      } catch (error) {
+        if (error.code === 'auth/popup-blocked') {
+          try {
+            await firebaseAuth.signInWithRedirect(provider);
+            return;
+          } catch (redirectError) {
+            showGoogleSignInError(redirectError);
+          }
+        } else {
+          showGoogleSignInError(error);
+        }
+      } finally {
+        button.disabled = false;
+        button.classList.remove('opacity-60');
+      }
+    }
+
+    function showGoogleSignInError(error) {
+      if (error.code === 'auth/account-exists-with-different-credential') {
+        showGoogleAccountLinkPrompt(error);
+        return;
+      }
+      if (error.code === 'auth/popup-closed-by-user' || error.code === 'auth/cancelled-popup-request') {
+        return;
+      }
+      if (error.code === 'auth/operation-not-allowed') {
+        showToast('Google sign-in is not enabled yet. Enable Google under Firebase Authentication → Sign-in method.');
+        return;
+      }
+      showToast(authErrorMessage(error));
+    }
+
+    function showGoogleAccountLinkPrompt(error) {
+      const credential = firebase.auth.GoogleAuthProvider.credentialFromError(error);
+      if (!credential || !error.email) {
+        showToast('This Google email already has an account. Sign in with email and password instead.');
+        return;
+      }
+      pendingGoogleCredential = credential;
+      pendingGoogleEmail = error.email.toLowerCase();
+      setAuthMode('login');
+      document.getElementById('authUsername').value = error.email;
+      document.getElementById('googleAccountLinkNotice').classList.remove('hidden');
+      document.getElementById('authPassword').focus();
+      showToast('Enter your existing password to connect Google sign-in.');
+    }
+
+    function cancelGoogleAccountLink() {
+      pendingGoogleCredential = null;
+      pendingGoogleEmail = '';
+      document.getElementById('googleAccountLinkNotice').classList.add('hidden');
+      document.getElementById('authPassword').value = '';
     }
 
     async function resendVerificationEmail() {
@@ -3265,6 +3381,7 @@
         }
       });
     });
+    firebaseAuth.getRedirectResult().catch(showGoogleSignInError);
     syncFlappyCanvasSize();
     syncPianoCanvasSize();
     requestAnimationFrame(mainLoop);
