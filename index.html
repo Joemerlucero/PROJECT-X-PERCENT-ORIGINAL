@@ -161,6 +161,33 @@
       max-width: 34vw;
     }
 
+    @keyframes balanceBump {
+      0% { transform: scale(1); }
+      45% { transform: scale(1.16); color: #6EE7B7; }
+      100% { transform: scale(1); }
+    }
+
+    .balance-bump {
+      animation: balanceBump 320ms ease-out;
+    }
+
+    .reward-float {
+      position: fixed;
+      pointer-events: none;
+      font-weight: 800;
+      font-size: 13px;
+      color: #6EE7B7;
+      text-shadow: 0 1px 6px rgba(0, 0, 0, 0.6);
+      z-index: 80;
+      animation: rewardFloatUp 900ms ease-out forwards;
+    }
+
+    @keyframes rewardFloatUp {
+      0% { opacity: 0; transform: translate(-50%, 4px) scale(0.9); }
+      20% { opacity: 1; transform: translate(-50%, -2px) scale(1.05); }
+      100% { opacity: 0; transform: translate(-50%, -26px) scale(1); }
+    }
+
     .game-mode #view-game.game-fullscreen > #panel-flappy:not(.hidden),
     .game-mode #view-game.game-fullscreen > #panel-piano:not(.hidden) {
       display: flex;
@@ -1133,6 +1160,9 @@
     const REWARD_PHP_PER_POINT = 0.01;
     const MAX_REWARD_SCORE = 5000;
 
+    // Points of the round in play. They show at once, and the server saves them when the round ends.
+    let liveRewardPreviewPoints = 0;
+
     function supabaseBalanceReady() {
       return Boolean(SUPABASE_URL && SUPABASE_ANON_KEY);
     }
@@ -1214,13 +1244,19 @@
           score: Math.min(points, MAX_REWARD_SCORE)
         });
         if (data && Number.isFinite(Number(data.balancePhp))) {
+          // The server value now holds every point of the round.
+          liveRewardPreviewPoints = 0;
           appState.balancePhp = Number(data.balancePhp);
           updateBalanceDisplays();
           if (activeFirebaseUser) writeCachedBalance(activeFirebaseUser.uid, appState.balancePhp);
-          showToast(`+${formatMicroBalance(points * REWARD_PHP_PER_POINT)} added to balance`);
+          showToast(`+${formatMicroBalance(Math.min(points, MAX_REWARD_SCORE) * REWARD_PHP_PER_POINT)} added to balance`);
         }
       } catch (error) {
         console.error('Balance credit failed:', error);
+        // Take the unsaved points off the screen so the number stays true.
+        liveRewardPreviewPoints = 0;
+        updateBalanceDisplays();
+        showToast('Reward could not be saved. Check your connection.');
       }
     }
 
@@ -1382,10 +1418,49 @@
     }
 
     function updateBalanceDisplays() {
-      const formattedBalance = formatMicroBalance(appState.balancePhp);
+      const shownBalance = appState.balancePhp + liveRewardPreviewPoints * REWARD_PHP_PER_POINT;
+      const formattedBalance = formatMicroBalance(shownBalance);
       document.getElementById('balanceDisplay').textContent = formattedBalance;
       document.getElementById('gameBalanceDisplay').textContent = formattedBalance;
       document.getElementById('modalBalanceText').textContent = formattedBalance;
+    }
+
+    // Shows one point of the running round right away, before the server saves it.
+    function previewRewardPoint(points = 1) {
+      if (!appState.loggedIn || !supabaseBalanceReady()) return;
+      liveRewardPreviewPoints += points;
+      updateBalanceDisplays();
+      bumpBalanceDisplay();
+    }
+
+    function clearRewardPreview() {
+      liveRewardPreviewPoints = 0;
+      updateBalanceDisplays();
+    }
+
+    function bumpBalanceDisplay() {
+      ['balanceDisplay', 'gameBalanceDisplay'].forEach(id => {
+        const el = document.getElementById(id);
+        if (!el) return;
+        el.classList.remove('balance-bump');
+        void el.offsetWidth;
+        el.classList.add('balance-bump');
+        showRewardFloat(el);
+      });
+    }
+
+    // Small "+₱0.01" that floats up from the balance each time a point lands.
+    function showRewardFloat(el) {
+      if (!el || !el.getBoundingClientRect) return;
+      const rect = el.getBoundingClientRect();
+      if (!rect.width || !rect.height) return;
+      const chip = document.createElement('span');
+      chip.className = 'reward-float';
+      chip.textContent = `+${formatMicroBalance(REWARD_PHP_PER_POINT)}`;
+      chip.style.left = `${rect.left + rect.width / 2}px`;
+      chip.style.top = `${rect.top}px`;
+      document.body.appendChild(chip);
+      setTimeout(() => chip.remove(), 900);
     }
 
     // =========================================================================
@@ -2379,6 +2454,7 @@
       };
       pipes = [];
       flappyScore = 0;
+      clearRewardPreview();
       flappySpawnTick = F_SPAWN_INTERVAL - 40;
       flappyWingTick = 0;
       flappyOver = false;
@@ -2464,6 +2540,7 @@
           p.scored = true;
           flappyScore += 1;
           document.getElementById('pipeScoreDisplay').textContent = String(flappyScore);
+          previewRewardPoint(1);
           if (flappyScore > (appState.flappyBest || 0)) {
             appState.flappyBest = flappyScore;
           }
@@ -2776,6 +2853,7 @@
       pianoScore = 0;
       pianoCombo = 0;
       pianoNoteIndex = 0;
+      clearRewardPreview();
       pianoOver = false;
       pianoReason = '';
       pianoPopups = [];
@@ -3018,6 +3096,7 @@
       pianoScore += 1;
       pianoCombo += 1;
       document.getElementById('pianoScoreDisplay').textContent = String(pianoScore);
+      previewRewardPoint(1);
 
       if (pianoScore > (appState.pianoBest || 0)) {
         appState.pianoBest = pianoScore;
@@ -3450,6 +3529,7 @@
       if (!user) {
         clearTimeout(profileSyncTimer);
         clearCachedBalance();
+        liveRewardPreviewPoints = 0;
         appState = createDefaultState();
         document.getElementById('emailVerificationPanel').classList.add('hidden');
         document.getElementById('authForm').classList.remove('hidden');
