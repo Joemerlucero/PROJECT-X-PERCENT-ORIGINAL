@@ -512,7 +512,9 @@
       }
 
       const email = (user.email || '').toLowerCase().trim();
-      if (!user.emailVerified) {
+      const googleSignIn = Array.isArray(user.providerData)
+        && user.providerData.some(provider => provider && provider.providerId === 'google.com');
+      if (!user.emailVerified && !googleSignIn) {
         showGate('Verify your email first, then open this page again.');
         return;
       }

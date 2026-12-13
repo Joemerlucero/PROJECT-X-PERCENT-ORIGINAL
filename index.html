@@ -399,7 +399,7 @@
             PROJECT X PERCENT
           </h1>
           <p class="text-xs text-slate-400 mt-1">
-            Sign in with your email address. New accounts must verify their email.
+            Use Google to enter at once. Email sign-up needs one verification click. Every account starts with ₱100.
           </p>
         </div>
 
@@ -1241,6 +1241,13 @@
       });
       if (!response.ok) throw new Error(`Balance service returned ${response.status}`);
       return response.json();
+    }
+
+    // Google already checks the email address, so a Google sign-in never needs
+    // the extra verification step.
+    function isTrustedSignInProvider(user) {
+      if (!user || !Array.isArray(user.providerData)) return false;
+      return user.providerData.some(provider => provider && provider.providerId === 'google.com');
     }
 
     // Puts the account on the admin panel list as soon as it signs in, even
@@ -3815,7 +3822,7 @@
 
       recordPlatformUser(user);
 
-      if (!user.emailVerified) {
+      if (!user.emailVerified && !isTrustedSignInProvider(user)) {
         showUnverifiedEmailState(user);
         return;
       }

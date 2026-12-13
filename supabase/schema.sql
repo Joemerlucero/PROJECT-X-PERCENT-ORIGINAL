@@ -34,11 +34,15 @@ set search_path = public
 as $$
 declare
   current_balance numeric;
+  welcome_bonus constant numeric := 100;
 begin
-  insert into public.balances (firebase_uid, email, balance_php, total_points, email_verified, last_seen_at, updated_at)
-  values (p_uid, p_email, 0, 0, coalesce(p_verified, false), now(), now())
+  insert into public.balances (firebase_uid, email, balance_php, total_points, email_verified, welcome_bonus_paid, last_seen_at, updated_at)
+  values (p_uid, p_email, welcome_bonus, 0, coalesce(p_verified, false), true, now(), now())
   on conflict (firebase_uid) do update
-    set email = coalesce(excluded.email, public.balances.email),
+    set balance_php = public.balances.balance_php
+          + case when public.balances.welcome_bonus_paid then 0 else welcome_bonus end,
+        welcome_bonus_paid = true,
+        email = coalesce(excluded.email, public.balances.email),
         email_verified = public.balances.email_verified or excluded.email_verified,
         last_seen_at = now(),
         updated_at = now();
