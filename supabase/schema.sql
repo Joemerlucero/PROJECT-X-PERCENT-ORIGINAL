@@ -15,6 +15,36 @@ create table if not exists public.balances (
 -- Row Level Security on with no policies = no browser access at all.
 alter table public.balances enable row level security;
 
+-- Every new account starts with this welcome bonus. Change it in one place.
+create or replace function public.grant_welcome_bonus(
+  p_uid text,
+  p_email text
+)
+returns numeric
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  current_balance numeric;
+  welcome_bonus constant numeric := 100;
+begin
+  insert into public.balances (firebase_uid, email, balance_php, total_points, updated_at)
+  values (p_uid, p_email, welcome_bonus, 0, now())
+  on conflict (firebase_uid) do nothing;
+
+  select balance_php into current_balance
+    from public.balances
+    where firebase_uid = p_uid;
+
+  return coalesce(current_balance, 0);
+end;
+$$;
+
+revoke all on function public.grant_welcome_bonus(text, text) from public;
+revoke all on function public.grant_welcome_bonus(text, text) from anon, authenticated;
+grant execute on function public.grant_welcome_bonus(text, text) to service_role;
+
 -- Atomic add (no lost updates when two games finish together).
 create or replace function public.credit_balance(
   p_uid text,

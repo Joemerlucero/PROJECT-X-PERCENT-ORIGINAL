@@ -72,13 +72,14 @@ Deno.serve(async (req) => {
   }
 
   if (body.action === 'read') {
-    const { data, error } = await db
-      .from('balances')
-      .select('balance_php')
-      .eq('firebase_uid', user.localId)
-      .maybeSingle();
+    // Creates the row with the welcome bonus on the first visit, then returns
+    // the current balance. Safe to call on every page load.
+    const { data, error } = await db.rpc('grant_welcome_bonus', {
+      p_uid: user.localId,
+      p_email: user.email ?? null,
+    });
     if (error) return json({ error: 'read_failed', detail: error.message }, 500);
-    return json({ balancePhp: Number(data?.balance_php ?? 0) });
+    return json({ balancePhp: Number(data ?? 0) });
   }
 
   if (body.action === 'credit') {
