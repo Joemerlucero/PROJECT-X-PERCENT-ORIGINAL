@@ -404,7 +404,7 @@
         </div>
 
         <!-- Authentication Form -->
-        <form id="authForm" novalidate onsubmit="handleAuthSubmit(event)" class="text-left space-y-3 pt-1">
+        <form id="authForm" onsubmit="handleAuthSubmit(event)" class="text-left space-y-3 pt-1">
           <div>
             <label for="authUsername" class="block text-[11px] font-medium text-slate-300 mb-1">Email address</label>
             <input
@@ -1133,11 +1133,21 @@
     }
 
     async function activateFirebaseSession(user) {
-      await user.getIdToken(true);
-      const snapshot = await firestore.collection('users').doc(user.uid).get();
+      let data = {};
+      let profileExists = false;
+      let profileError = null;
+      try {
+        await user.getIdToken(true);
+        const snapshot = await firestore.collection('users').doc(user.uid).get();
+        profileExists = snapshot.exists;
+        if (profileExists) data = snapshot.data();
+      } catch (error) {
+        profileError = error;
+        console.error('Firebase profile load failed:', error);
+      }
+
       if (!activeFirebaseUser || activeFirebaseUser.uid !== user.uid) return;
 
-      const data = snapshot.exists ? snapshot.data() : {};
       const safeCurrency = data.currency === 'USD' ? 'USD' : 'PHP';
       appState = {
         ...createDefaultState(),
@@ -1155,24 +1165,41 @@
         resellerProfile: data.resellerProfile && typeof data.resellerProfile === 'object' ? data.resellerProfile : null
       };
 
-      localStorage.setItem(STORAGE_KEY, JSON.stringify({
-        ...appState,
-        loggedIn: false,
-        currentUser: '',
-        balancePhp: 0
-      }));
-      if (!snapshot.exists) await syncUserProfile(user.uid);
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify({
+          ...appState,
+          loggedIn: false,
+          currentUser: '',
+          balancePhp: 0
+        }));
+      } catch (error) {
+        console.error('Local profile cache failed:', error);
+      }
       document.getElementById('emailVerificationPanel').classList.add('hidden');
       document.getElementById('authForm').classList.remove('hidden');
       document.getElementById('authModeSwitcher').classList.remove('hidden');
       renderAll();
+
+      if (profileError) {
+        showToast('Signed in, but cloud profile could not load. Check Firestore setup and rules.');
+      } else if (!profileExists) {
+        syncUserProfile(user.uid).catch(error => {
+          console.error('Initial Firestore profile save failed:', error);
+          if (activeFirebaseUser && activeFirebaseUser.uid === user.uid) {
+            showToast('Signed in, but cloud profile could not be saved. Check Firestore rules.');
+          }
+        });
+      }
+      return !profileError;
     }
 
     function showUnverifiedEmailState(user) {
       appState.loggedIn = false;
       appState.currentUser = user.email ? user.email.split('@')[0] : '';
       document.getElementById('emailVerificationMessage').textContent =
-        `Your account email (${user.email}) is not verified yet. Open the link in your inbox, then select “I've verified”. You can still use the sign-in form below.`;
+        `A verification link was sent to ${user.email}. Verify your email, then select “I've verified”.`;
+      document.getElementById('authForm').classList.add('hidden');
+      document.getElementById('authModeSwitcher').classList.add('hidden');
       document.getElementById('emailVerificationPanel').classList.remove('hidden');
       renderAll();
     }
@@ -1245,6 +1272,7 @@
       document.getElementById('authUsername').value = '';
       document.getElementById('authPassword').value = '';
       document.getElementById('authPassword').autocomplete = isReg ? 'new-password' : 'current-password';
+      document.getElementById('emailVerificationPanel').classList.add('hidden');
       reportPxpHeight();
     }
 
@@ -1316,8 +1344,10 @@
           return;
         }
         activeFirebaseUser = refreshedUser;
-        await activateFirebaseSession(refreshedUser);
-        showToast('Email verified. You are signed in.');
+        const profileLoaded = await activateFirebaseSession(refreshedUser);
+        showToast(profileLoaded
+          ? 'Email verified. You are signed in.'
+          : 'Email verified and dashboard opened, but cloud profile could not load.');
       } catch (error) {
         showToast(authErrorMessage(error));
       }
