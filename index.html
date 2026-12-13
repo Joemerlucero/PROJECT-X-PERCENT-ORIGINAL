@@ -208,23 +208,6 @@
       display: none;
     }
 
-    @media (orientation: portrait) {
-      .game-mode #view-game.game-fullscreen::after {
-        position: fixed;
-        right: 8px;
-        bottom: max(8px, env(safe-area-inset-bottom));
-        z-index: 2;
-        padding: 5px 8px;
-        border: 1px solid rgba(232, 207, 160, 0.4);
-        border-radius: 999px;
-        background: rgba(11, 13, 16, 0.82);
-        color: #E8CFA0;
-        content: "Rotate your phone for landscape";
-        font-size: 10px;
-        pointer-events: none;
-      }
-    }
-
     .portrait-shell > * {
       position: relative;
       z-index: 2;
@@ -1496,28 +1479,28 @@
     function enterGameFullscreen() {
       const root = document.getElementById('appRoot');
       const requestFullscreen = root.requestFullscreen || root.webkitRequestFullscreen;
-      const lockLandscape = () => {
+      const lockPortrait = () => {
         if (screen.orientation && typeof screen.orientation.lock === 'function') {
-          screen.orientation.lock('landscape').catch(() => {
-            if (window.matchMedia('(orientation: portrait)').matches) {
-              showToast('Rotate your phone to landscape for the best view.');
+          screen.orientation.lock('portrait').catch(() => {
+            if (window.matchMedia('(orientation: landscape)').matches) {
+              showToast('Rotate your phone to portrait for the best view.');
             }
           });
-        } else if (window.matchMedia('(orientation: portrait)').matches) {
-          showToast('Rotate your phone to landscape for the best view.');
+        } else if (window.matchMedia('(orientation: landscape)').matches) {
+          showToast('Rotate your phone to portrait for the best view.');
         }
       };
 
       if (document.fullscreenElement === root || document.webkitFullscreenElement === root) {
-        lockLandscape();
+        lockPortrait();
       } else if (typeof requestFullscreen === 'function') {
-        Promise.resolve(requestFullscreen.call(root)).then(lockLandscape).catch(() => {
-          if (window.matchMedia('(orientation: portrait)').matches) {
-            showToast('Rotate your phone to landscape for the best view.');
+        Promise.resolve(requestFullscreen.call(root)).then(lockPortrait).catch(() => {
+          if (window.matchMedia('(orientation: landscape)').matches) {
+            showToast('Rotate your phone to portrait for the best view.');
           }
         });
-      } else if (window.matchMedia('(orientation: portrait)').matches) {
-        showToast('Rotate your phone to landscape for the best view.');
+      } else if (window.matchMedia('(orientation: landscape)').matches) {
+        showToast('Rotate your phone to portrait for the best view.');
       }
     }
 
