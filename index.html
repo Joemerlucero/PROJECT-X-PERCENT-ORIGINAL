@@ -354,6 +354,10 @@
       touch-action: none;
       box-shadow: inset 0 0 28px rgba(0, 0, 0, 0.85);
     }
+
+    .game-picker-card img {
+      aspect-ratio: 4 / 3;
+    }
   </style>
 </head>
 <body>
@@ -598,9 +602,34 @@
 
       <!-- ==================== VIEW 2: PLAY & EARN (Flappy Bird + Escalating Piano Tiles Switcher) ==================== -->
       <section id="view-game" class="hidden space-y-3">
-        <div id="gameFullscreenBar" class="lux-card px-2 py-1.5 flex items-center justify-between gap-2">
+        <div id="gamePicker" class="lux-card p-4 space-y-3">
+          <div class="text-center">
+            <p class="text-[10px] font-semibold uppercase tracking-[0.2em] text-champagne-300">Play &amp; Earn</p>
+            <h2 class="font-editorial text-2xl font-bold text-white leading-tight">Choose a Game</h2>
+          </div>
+
+          <div class="grid grid-cols-2 gap-3">
+            <button type="button" onclick="selectMiniGame('piano')" aria-label="Play Piano Tiles, game 14" class="game-picker-card lux-card overflow-hidden text-center">
+              <span class="block relative">
+                <img src="images%20(14).jpeg" alt="Piano Tiles game artwork" class="block w-full object-cover" />
+                <span class="absolute top-2 left-2 rounded-full bg-obsidian-950/90 px-2 py-1 text-[10px] font-bold text-champagne-300">14</span>
+              </span>
+              <span class="block px-2 py-2 font-semibold text-sm text-white">Piano Tiles</span>
+            </button>
+
+            <button type="button" onclick="selectMiniGame('flappy')" aria-label="Play Flappy Bird, game 15" class="game-picker-card lux-card overflow-hidden text-center">
+              <span class="block relative">
+                <img src="images%20(15).jpeg" alt="Flappy Bird game artwork" class="block w-full object-cover" />
+                <span class="absolute top-2 left-2 rounded-full bg-obsidian-950/90 px-2 py-1 text-[10px] font-bold text-champagne-300">15</span>
+              </span>
+              <span class="block px-2 py-2 font-semibold text-sm text-white">Flappy Bird</span>
+            </button>
+          </div>
+        </div>
+
+        <div id="gameFullscreenBar" class="hidden lux-card px-2 py-1.5 flex items-center justify-between gap-2">
           <button type="button" onclick="exitGameFullscreen()" class="btn-obsidian px-3 py-2 text-xs shrink-0" aria-label="Back to dashboard">
-            ← Back
+            ← Games
           </button>
           <div class="min-w-0 flex items-center justify-end gap-2 text-right">
             <span id="gameRewardNotice" class="hidden rounded-full border border-emerald-400/40 bg-emerald-500/15 px-2 py-1 text-[10px] font-bold text-emerald-300 tabular-nums-strict" role="status" aria-live="polite"></span>
@@ -612,7 +641,7 @@
         </div>
 
         <!-- Game Switcher & Sound Mute Toggle -->
-        <div class="lux-card p-2.5 flex items-center justify-between gap-2">
+        <div id="gameControls" class="hidden lux-card p-2.5 flex items-center justify-between gap-2">
           <div class="grid grid-cols-2 gap-2 flex-1">
             <button id="switchFlappyBtn" type="button" onclick="selectMiniGame('flappy')" class="btn-champagne py-2 px-3 text-xs">
               Flappy Bird
@@ -992,7 +1021,7 @@
       balancePhp: 0,
       currency: 'PHP',
       activeTab: 'shop',
-      activeGame: 'flappy',
+      activeGame: 'menu',
       pianoSong: 'let_it_be',
       backingMusicEnabled: true,
       selectedFinish: 'obsidian',
@@ -1029,6 +1058,7 @@
         return {
           ...createDefaultState(),
           ...parsed,
+          activeGame: parsed.activeTab === 'game' ? 'menu' : (parsed.activeGame || 'menu'),
           users: { test: 'test', ...(parsed.users || {}) },
           balancePhp: typeof parsed.balancePhp === 'number' && !isNaN(parsed.balancePhp) ? Math.max(0, parsed.balancePhp) : 0
         };
@@ -1233,7 +1263,20 @@
     }
 
     function exitGameFullscreen() {
-      selectView('shop');
+      showGameMenu();
+    }
+
+    function showGameMenu() {
+      leaveGameFullscreen();
+      flappyRunning = false;
+      pianoRunning = false;
+      stopBackingMelodyLoop();
+      resetBackingTrackToStart();
+      flappyPrevTime = null;
+      pianoPrevTime = null;
+      appState.activeGame = 'menu';
+      saveAppState();
+      renderAll();
     }
 
     function selectView(tabName) {
@@ -1247,14 +1290,12 @@
         pianoPrevTime = null;
       }
       appState.activeTab = tabName;
+      if (tabName === 'game') appState.activeGame = 'menu';
       saveAppState();
       renderAll();
       if (tabName === 'game') {
-        markGameCanvasNeedsSync();
-        flappyPrevTime = performance.now();
-        pianoPrevTime = performance.now();
-        syncPianoAudioScheduler();
-        enterGameFullscreen();
+        stopBackingMelodyLoop();
+        resetBackingTrackToStart();
       }
     }
 
@@ -1276,6 +1317,7 @@
       saveAppState();
       renderAll();
       markGameCanvasNeedsSync();
+      enterGameFullscreen();
     }
 
     const FINISH_COPY = {
@@ -1350,9 +1392,13 @@
 
       updateBalanceDisplays();
 
-      const gameMode = appState.loggedIn && appState.activeTab === 'game';
+      const isPlayingGame = appState.activeGame === 'flappy' || appState.activeGame === 'piano';
+      const gameMode = appState.loggedIn && appState.activeTab === 'game' && isPlayingGame;
       document.getElementById('appRoot').classList.toggle('game-mode', gameMode);
       document.getElementById('view-game').classList.toggle('game-fullscreen', gameMode);
+      document.getElementById('gamePicker').classList.toggle('hidden', isPlayingGame);
+      document.getElementById('gameFullscreenBar').classList.toggle('hidden', !isPlayingGame);
+      document.getElementById('gameControls').classList.toggle('hidden', !isPlayingGame);
 
       document.getElementById('flappyBestDisplay').textContent = String(appState.flappyBest || 0);
       document.getElementById('pianoBestDisplay').textContent = String(appState.pianoBest || 0);
@@ -1372,9 +1418,10 @@
       });
 
       const isPiano = appState.activeGame === 'piano';
+      const isFlappy = appState.activeGame === 'flappy';
       document.getElementById('switchFlappyBtn').className = isPiano ? 'btn-obsidian py-2 px-3 text-xs' : 'btn-champagne py-2 px-3 text-xs';
       document.getElementById('switchPianoBtn').className = isPiano ? 'btn-champagne py-2 px-3 text-xs' : 'btn-obsidian py-2 px-3 text-xs';
-      document.getElementById('panel-flappy').classList.toggle('hidden', isPiano);
+      document.getElementById('panel-flappy').classList.toggle('hidden', !isFlappy);
       document.getElementById('panel-piano').classList.toggle('hidden', !isPiano);
 
       const songSelect = document.getElementById('pianoSongSelect');
