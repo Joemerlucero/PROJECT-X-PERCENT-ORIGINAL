@@ -1521,14 +1521,14 @@
       return messages[error.code] || 'Authentication failed. Please try again.';
     }
 
-    function showToast(message) {
+    function showToast(message, duration = 2200) {
       const banner = document.getElementById('toastBanner');
       banner.textContent = message;
       banner.classList.remove('hidden');
       clearTimeout(showToast._timer);
       showToast._timer = setTimeout(() => {
         banner.classList.add('hidden');
-      }, 2200);
+      }, duration);
     }
 
     // Formats 0 as ₱0 / $0 and renders micro-decimal values cleanly
@@ -1745,11 +1745,36 @@
       }
     }
 
+    // Reads the payload of a JWT without checking the signature. Used only to
+    // show which project a Google ID token belongs to.
+    function decodeJwtPayload(token) {
+      try {
+        let part = String(token).split('.')[1].replace(/-/g, '+').replace(/_/g, '/');
+        while (part.length % 4) part += '=';
+        const binary = atob(part);
+        const json = decodeURIComponent(Array.prototype.map.call(binary, ch =>
+          '%' + ('00' + ch.charCodeAt(0).toString(16)).slice(-2)).join(''));
+        return JSON.parse(json);
+      } catch (error) {
+        return null;
+      }
+    }
+
     // Native Google sign-in for the AppMint app. Android shows its own account
     // picker, then we trade the Google ID token for a Firebase session. The
     // session stays inside the app, so nothing has to come back from a browser.
     async function signInWithNativeGoogle() {
       const result = await window.WebToApkAuth.signInWithGoogle(GOOGLE_WEB_CLIENT_ID);
+      if (!result || !result.idToken) {
+        throw new Error('no_id_token');
+      }
+      // Firebase only accepts a token whose audience is this project's Web
+      // client. Log both, so a mismatch is easy to see in the phone's console.
+      const claims = decodeJwtPayload(result.idToken);
+      if (claims) {
+        console.log('Google token audience:', claims.aud);
+        console.log('Configured Web client ID:', GOOGLE_WEB_CLIENT_ID || '(from google-services.json)');
+      }
       const credential = firebase.auth.GoogleAuthProvider.credential(result.idToken);
       try {
         await firebaseAuth.signInWithCredential(credential);
@@ -1765,6 +1790,28 @@
       if (firebaseAuth.currentUser) recordPlatformUser(firebaseAuth.currentUser);
     }
 
+    // Turns a bridge error or a Firebase error into one short, exact reason.
+    function describeNativeGoogleFailure(error) {
+      const code = (error && error.code) || '';
+      const message = (error && error.message) || '';
+      if (code === 'auth/operation-not-allowed') {
+        return 'Google sign-in is off in Firebase. Turn it on in Authentication → Sign-in method.';
+      }
+      if (code === 'auth/invalid-credential' || code === 'auth/invalid-id-token' || code === 'auth/app-not-authorized') {
+        return 'The Google token belongs to another Firebase project. Set the Web client ID of joemer-ba80f and register the app SHA-1.';
+      }
+      if (code === 'auth/network-request-failed') {
+        return 'No internet. Check the connection and try again.';
+      }
+      if (code === 'auth/unauthorized-domain') {
+        return 'This domain is not authorized in Firebase Authentication settings.';
+      }
+      if (message === 'no_id_token') {
+        return 'The app returned no Google token. Check the app SHA-1 in Firebase.';
+      }
+      return code || message || 'unknown error';
+    }
+
     function showNativeGoogleError(error) {
       const code = error && error.message ? error.message : '';
       if (code === 'cancelled') return;
@@ -1776,7 +1823,7 @@
         showToast('No Google account found. Add a Google account to this phone and check the app SHA-1 in Firebase.');
         return;
       }
-      showToast(`Google sign-in failed: ${code || 'unknown error'}`);
+      showToast(`Google sign-in failed: ${describeNativeGoogleFailure(error)}`, 6000);
     }
 
     async function handleGoogleSignIn() {
@@ -1815,6 +1862,18 @@
         // admin panel at once, without any extra step.
         if (firebaseAuth.currentUser) recordPlatformUser(firebaseAuth.currentUser);
       } catch (error) {
+        if (error.code === 'auth/cancelled-popup-request' || error.code === 'auth/popup-closed-by-user') {
+          showGoogleSignInError(error);
+          return;
+        }
+        if (error.code === 'auth/account-exists-with-different-credential') {
+          showGoogleSignInError(error);
+          return;
+        }
+        if (nativeApp) {
+          showNativeGoogleError(error);
+          return;
+        }
         if (!error.code && error.message) {
           showNativeGoogleError(error);
           return;
