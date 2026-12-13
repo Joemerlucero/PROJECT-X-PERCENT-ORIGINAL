@@ -55,6 +55,31 @@ Until these are filled, the app still runs. The balance stays at ₱0 and no err
 3. A toast shows the amount added. Reload the page — the balance comes back from Supabase.
 4. In Supabase **Table Editor → balances**, one row should exist per player.
 
+## 6. Admin panel and withdrawals
+`admin.html` shows live users and withdrawal requests from the same Supabase project.
+Only the admin email can open it.
+
+1. Run `supabase/schema.sql` again in **SQL Editor**. It adds the `withdrawals` table and two functions.
+2. Optional: add `ADMIN_EMAIL` in **Edge Functions → Secrets** to use a different admin email.
+   The default is `apostolicjoemerlucero22@gmail.com`. `FIREBASE_WEB_API_KEY` is already set.
+3. Deploy the two new functions. `--no-verify-jwt` is needed because they check the Firebase token themselves:
+
+```bash
+supabase functions deploy withdraw --no-verify-jwt
+supabase functions deploy admin --no-verify-jwt
+```
+
+4. Sign in at `index.html` with the admin email. The site sends you to `admin.html`.
+   Other accounts stay on the player dashboard and cannot open the admin panel.
+
+### How a withdrawal works
+- The player opens **Withdraw** in `index.html`, enters an amount (minimum ₱100), a channel and an account number.
+- The `withdraw` function checks the Firebase token, then takes the amount off the balance at once and saves a **Pending** request.
+- `admin.html` shows the request with the email, user ID, amount, channel, account number and time.
+- **Approve** marks it **Success** and asks for the payout reference number.
+- **Reject** returns the amount to the player's balance.
+- A request can be reviewed only once. This is enforced inside `review_withdrawal`.
+
 ## How the money is controlled
 - `balances` has Row Level Security on and **no policies**. The browser cannot read or write it.
 - Only the `balance` function uses the service role key inside the server.

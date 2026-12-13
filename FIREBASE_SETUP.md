@@ -9,6 +9,6 @@
 
 The browser app stores only the signed-in user's profile, preferences, and game scores in `users/{uid}`. Firestore rules do not allow client-written balances or withdrawal records.
 
-The player balance is stored in Supabase and written only by the `balance` Edge Function. See `SUPABASE_SETUP.md`. Cash-outs are still disabled until a secure payout flow exists; do not move payout logic into the browser.
+The player balance is stored in Supabase and written only by the `balance` Edge Function. See `SUPABASE_SETUP.md`. Withdrawals go through the `withdraw` Edge Function and are reviewed in `admin.html` through the `admin` Edge Function; do not move payout logic into the browser.
 
 The Firebase web configuration in `index.html` is public client configuration, not a service-account credential. Restrict its API key to the required Firebase APIs and your deployed website domains in Google Cloud Console.

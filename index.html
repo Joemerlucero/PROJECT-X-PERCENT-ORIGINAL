@@ -954,11 +954,45 @@
         Available: <strong id="modalBalanceText" class="text-champagne-300 tabular-nums-strict">₱0</strong>
       </p>
 
-      <p class="rounded-xl border border-amber-400/20 bg-amber-400/10 p-3 text-xs leading-relaxed text-amber-100">
-        Cash-outs are temporarily unavailable while the secure payout backend is being set up. Game points are not withdrawable funds.
-      </p>
+      <form onsubmit="submitWithdrawal(event)" class="space-y-2.5 text-xs">
+        <div>
+          <label for="withdrawAmount" class="block text-slate-300 mb-1 font-medium">Amount (PHP)</label>
+          <input id="withdrawAmount" type="number" min="100" step="0.01" inputmode="decimal" placeholder="Minimum ₱100.00"
+            class="w-full px-3 py-2.5 rounded-xl bg-obsidian-950 border border-white/15 focus:border-champagne-300/60 text-white outline-none" />
+        </div>
 
-      <button type="button" onclick="closeWithdrawModal()" class="btn-champagne w-full py-2.5 text-xs uppercase tracking-wider">
+        <div>
+          <label for="withdrawMethod" class="block text-slate-300 mb-1 font-medium">Payment Method</label>
+          <select id="withdrawMethod" class="w-full px-3 py-2.5 rounded-xl bg-obsidian-950 border border-white/15 focus:border-champagne-300/60 text-white outline-none">
+            <option value="GCash">GCash</option>
+            <option value="Maya">Maya</option>
+            <option value="Bank Transfer">Bank Transfer</option>
+          </select>
+        </div>
+
+        <div>
+          <label for="withdrawAccount" class="block text-slate-300 mb-1 font-medium">Account Number</label>
+          <input id="withdrawAccount" type="text" maxlength="40" placeholder="e.g. 0917 555 0192"
+            class="w-full px-3 py-2.5 rounded-xl bg-obsidian-950 border border-white/15 focus:border-champagne-300/60 text-white outline-none" />
+        </div>
+
+        <p class="text-[11px] text-slate-400 leading-relaxed">
+          The amount is held at once while an admin reviews the request. A rejected request returns the amount to your balance.
+        </p>
+
+        <button id="withdrawSubmitBtn" type="submit" class="btn-champagne w-full py-2.5 text-xs uppercase tracking-wider">
+          Request Withdrawal
+        </button>
+      </form>
+
+      <div class="border-t border-white/10 pt-2.5">
+        <div class="text-[10px] font-semibold uppercase tracking-widest text-slate-400 mb-1.5">My Requests</div>
+        <div id="myWithdrawalsList" class="space-y-1.5 max-h-40 overflow-y-auto text-[11px]">
+          <p class="text-slate-500">Loading...</p>
+        </div>
+      </div>
+
+      <button type="button" onclick="closeWithdrawModal()" class="btn-obsidian w-full py-2 text-xs">
         Close
       </button>
     </div>
@@ -984,6 +1018,8 @@
       appId: "1:890726812781:web:b71f76553d6227a3b54364",
       measurementId: "G-4BCV050M0K"
     };
+    // This account opens the admin panel instead of the player dashboard.
+    const ADMIN_EMAIL = 'apostolicjoemerlucero22@gmail.com';
     firebase.initializeApp(firebaseConfig);
     const firebaseAuth = firebase.auth();
     const firestore = firebase.firestore();
@@ -1156,6 +1192,7 @@
     const SUPABASE_URL = 'https://jmqrpxriloqvhhpdbxei.supabase.co';
     const SUPABASE_ANON_KEY = 'sb_publishable_byJuthrRoHSzBRMDp9TGhw_niAWo5jh';
     const SUPABASE_BALANCE_URL = SUPABASE_URL ? `${SUPABASE_URL}/functions/v1/balance` : '';
+    const SUPABASE_WITHDRAW_URL = SUPABASE_URL ? `${SUPABASE_URL}/functions/v1/withdraw` : '';
     // Keep this in sync with REWARD_PHP_PER_POINT in supabase/functions/balance/index.ts.
     const REWARD_PHP_PER_POINT = 0.01;
     const MAX_REWARD_SCORE = 5000;
@@ -1286,6 +1323,12 @@
     async function activateFirebaseSession(user) {
       if (!activeFirebaseUser || activeFirebaseUser.uid !== user.uid) return false;
 
+      // The admin email goes straight to the admin panel.
+      if (user.email && user.email.toLowerCase().trim() === ADMIN_EMAIL) {
+        window.location.replace('admin.html');
+        return false;
+      }
+
       appState = {
         ...createDefaultState(),
         loggedIn: true,
@@ -1415,6 +1458,16 @@
         return `${symbol}${whole}.${firstFive}${extraThree}`;
       }
       return `${symbol}${converted}`;
+    }
+
+    function escapeHtml(value) {
+      return String(value == null ? '' : value).replace(/[&<>"']/g, char => ({
+        '&': '&amp;',
+        '<': '&lt;',
+        '>': '&gt;',
+        '"': '&quot;',
+        "'": '&#39;'
+      })[char]);
     }
 
     function updateBalanceDisplays() {
@@ -1796,7 +1849,125 @@
 
     function openWithdrawModal() {
       document.getElementById('withdrawModal').classList.remove('hidden');
+      // Shows a refund at once if the admin rejected an earlier request.
+      refreshCloudBalance();
+      loadMyWithdrawals();
       reportPxpHeight();
+    }
+
+    // Sends the Firebase ID token to the withdraw function. The function checks the
+    // token, then holds the amount and saves a Pending request for the admin panel.
+    async function withdrawRequest(action, payload = {}) {
+      if (!SUPABASE_WITHDRAW_URL || !activeFirebaseUser) return null;
+      const token = await activeFirebaseUser.getIdToken();
+      const response = await fetch(SUPABASE_WITHDRAW_URL, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${token}`,
+          'apikey': SUPABASE_ANON_KEY
+        },
+        body: JSON.stringify({ action, ...payload })
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        const error = new Error(data.error || `Withdraw service returned ${response.status}`);
+        error.code = data.error;
+        throw error;
+      }
+      return data;
+    }
+
+    function withdrawalStatusBadge(status) {
+      if (status === 'Success') {
+        return '<span class="px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 font-bold">Success</span>';
+      }
+      if (status === 'Rejected') {
+        return '<span class="px-2 py-0.5 rounded-full bg-rose-500/15 text-rose-300 border border-rose-500/30 font-bold">Rejected</span>';
+      }
+      return '<span class="px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-300 border border-amber-500/30 font-bold">Pending</span>';
+    }
+
+    async function loadMyWithdrawals() {
+      const listEl = document.getElementById('myWithdrawalsList');
+      if (!listEl || !activeFirebaseUser) return;
+      try {
+        const data = await withdrawRequest('mine');
+        const rows = data && Array.isArray(data.withdrawals) ? data.withdrawals : [];
+        if (!rows.length) {
+          listEl.innerHTML = '<p class="text-slate-500">No requests yet.</p>';
+          return;
+        }
+        listEl.innerHTML = rows.map(row => `
+          <div class="p-2 rounded-lg bg-obsidian-950/90 border border-white/10">
+            <div class="flex items-center justify-between gap-2">
+              <span class="font-bold text-champagne-300">${escapeHtml(formatMicroBalance(Number(row.amount_php) || 0))}</span>
+              ${withdrawalStatusBadge(row.status)}
+            </div>
+            <div class="text-slate-400 truncate">${escapeHtml(row.payment_method)} • ${escapeHtml(row.account_number)}</div>
+          </div>
+        `).join('');
+      } catch (error) {
+        listEl.innerHTML = '<p class="text-slate-500">Could not load requests.</p>';
+      }
+    }
+
+    async function submitWithdrawal(event) {
+      event.preventDefault();
+      if (!activeFirebaseUser || !SUPABASE_WITHDRAW_URL) {
+        showToast('Sign in first.');
+        return;
+      }
+
+      const amount = Number(document.getElementById('withdrawAmount').value);
+      const paymentMethod = document.getElementById('withdrawMethod').value;
+      const accountNumber = document.getElementById('withdrawAccount').value.trim();
+
+      if (!Number.isFinite(amount) || amount < 100) {
+        showToast('Minimum withdrawal is ₱100.');
+        return;
+      }
+      if (amount > appState.balancePhp) {
+        showToast('Amount is more than your balance.');
+        return;
+      }
+      if (accountNumber.length < 5) {
+        showToast('Enter a valid account number.');
+        return;
+      }
+
+      const btn = document.getElementById('withdrawSubmitBtn');
+      const label = btn.textContent;
+      btn.disabled = true;
+      btn.textContent = 'Sending...';
+
+      try {
+        const data = await withdrawRequest('request', {
+          amount: Math.round(amount * 100) / 100,
+          paymentMethod,
+          accountNumber
+        });
+        if (data && Number.isFinite(Number(data.balancePhp))) {
+          appState.balancePhp = Number(data.balancePhp);
+          if (activeFirebaseUser) writeCachedBalance(activeFirebaseUser.uid, appState.balancePhp);
+          updateBalanceDisplays();
+        } else {
+          refreshCloudBalance();
+        }
+        document.getElementById('withdrawAmount').value = '';
+        showToast('Withdrawal request sent. The admin will review it.');
+        loadMyWithdrawals();
+      } catch (error) {
+        if (error.code === 'insufficient_balance') {
+          showToast('Amount is more than your balance.');
+          refreshCloudBalance();
+        } else {
+          showToast('Could not send the request. Try again.');
+        }
+      } finally {
+        btn.disabled = false;
+        btn.textContent = label;
+      }
     }
 
     function closeWithdrawModal() {

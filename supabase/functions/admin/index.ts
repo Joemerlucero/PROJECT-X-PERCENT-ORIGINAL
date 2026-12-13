@@ -1,0 +1,136 @@
+// PROJECT X PERCENT — Supabase Edge Function "admin".
+//
+// Secure data feed for admin.html. The caller must be signed in with Firebase,
+// and the verified email must be the admin email below. No key is typed by hand.
+//
+// Secrets needed (Supabase Dashboard -> Edge Functions -> Secrets):
+//   FIREBASE_WEB_API_KEY   the apiKey from firebaseConfig in index.html
+//   ADMIN_EMAIL            optional; overrides the default admin email
+// SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY are set by Supabase itself.
+
+import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
+
+const CORS_HEADERS = {
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Headers': 'authorization, apikey, content-type',
+  'Access-Control-Allow-Methods': 'POST, OPTIONS',
+};
+
+// The only account that may open the admin panel.
+const DEFAULT_ADMIN_EMAIL = 'apostolicjoemerlucero22@gmail.com';
+
+function json(body: unknown, status = 200) {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { ...CORS_HEADERS, 'Content-Type': 'application/json' },
+  });
+}
+
+async function verifyFirebaseToken(idToken: string, apiKey: string) {
+  const res = await fetch(
+    `https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=${apiKey}`,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ idToken }),
+    },
+  );
+  if (!res.ok) return null;
+  const data = await res.json();
+  const user = data?.users?.[0];
+  if (!user || user.emailVerified !== true) return null;
+  return user as { localId: string; email?: string };
+}
+
+Deno.serve(async (req) => {
+  if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS_HEADERS });
+  if (req.method !== 'POST') return json({ error: 'method_not_allowed' }, 405);
+
+  const authHeader = req.headers.get('Authorization') || '';
+  const idToken = authHeader.startsWith('Bearer ') ? authHeader.slice(7) : '';
+  if (!idToken) return json({ error: 'missing_token' }, 401);
+
+  const firebaseApiKey = Deno.env.get('FIREBASE_WEB_API_KEY');
+  if (!firebaseApiKey) return json({ error: 'server_misconfigured' }, 500);
+
+  const user = await verifyFirebaseToken(idToken, firebaseApiKey);
+  if (!user) return json({ error: 'unauthorized' }, 401);
+
+  const adminEmail = (Deno.env.get('ADMIN_EMAIL') || DEFAULT_ADMIN_EMAIL).trim().toLowerCase();
+  if (!user.email || user.email.trim().toLowerCase() !== adminEmail) {
+    return json({ error: 'not_admin' }, 403);
+  }
+
+  const db = createClient(
+    Deno.env.get('SUPABASE_URL')!,
+    Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!,
+  );
+
+  let body: {
+    action?: string;
+    id?: string;
+    decision?: string;
+    referenceNumber?: string;
+    adminNote?: string;
+  } = {};
+  try {
+    body = await req.json();
+  } catch (_error) {
+    return json({ error: 'invalid_json' }, 400);
+  }
+
+  if (body.action === 'overview') {
+    const [usersRes, withdrawalsRes] = await Promise.all([
+      db
+        .from('balances')
+        .select('firebase_uid, email, balance_php, total_points, updated_at')
+        .order('updated_at', { ascending: false })
+        .limit(1000),
+      db
+        .from('withdrawals')
+        .select('id, firebase_uid, email, amount_php, payment_method, account_number, status, reference_number, admin_note, created_at, reviewed_at')
+        .order('created_at', { ascending: false })
+        .limit(500),
+    ]);
+
+    if (usersRes.error) return json({ error: 'users_failed', detail: usersRes.error.message }, 500);
+    if (withdrawalsRes.error) {
+      return json({ error: 'withdrawals_failed', detail: withdrawalsRes.error.message }, 500);
+    }
+
+    return json({
+      users: usersRes.data ?? [],
+      withdrawals: withdrawalsRes.data ?? [],
+      serverTime: new Date().toISOString(),
+    });
+  }
+
+  if (body.action === 'review') {
+    const id = String(body.id || '');
+    const decision = String(body.decision || '');
+    if (!id) return json({ error: 'missing_id' }, 400);
+    if (decision !== 'Success' && decision !== 'Rejected') {
+      return json({ error: 'invalid_decision' }, 400);
+    }
+
+    const { error } = await db.rpc('review_withdrawal', {
+      p_id: id,
+      p_status: decision,
+      p_reference: body.referenceNumber ?? null,
+      p_note: body.adminNote ?? null,
+    });
+
+    if (error) {
+      const message = error.message || '';
+      if (message.includes('already_reviewed')) {
+        return json({ error: 'already_reviewed' }, 409);
+      }
+      if (message.includes('not_found')) return json({ error: 'not_found' }, 404);
+      return json({ error: 'review_failed', detail: message }, 500);
+    }
+
+    return json({ ok: true, id, decision });
+  }
+
+  return json({ error: 'invalid_action' }, 400);
+});

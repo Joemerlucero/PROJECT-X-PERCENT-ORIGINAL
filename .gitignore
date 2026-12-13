@@ -5,3 +5,9 @@ secret/
 
 # Supabase CLI local state
 supabase/.temp/
+
+# Local screenshots and secret notes
+*-preview.png
+admin-login-gate.png
+SUPABASE_ACCESS_TOKEN/
+Secrets/

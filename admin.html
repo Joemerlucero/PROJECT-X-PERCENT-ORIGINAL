@@ -1,4 +1,3 @@
-```html
 <!DOCTYPE html>
 <html lang="en" class="dark">
 <head>
@@ -92,6 +91,11 @@
       transform: scale(0.98);
     }
 
+    .btn-champagne:disabled {
+      opacity: 0.6;
+      cursor: not-allowed;
+    }
+
     .btn-obsidian {
       background: rgba(19, 23, 32, 0.95);
       color: #F5F3EE;
@@ -128,12 +132,39 @@
 <body class="p-3 sm:p-5 md:p-7">
 
   <!-- Non-blocking toast banner for feedback -->
-  <div id="toastBanner" class="fixed top-4 left-1/2 -translate-x-1/2 z-50 hidden max-w-md w-[calc(100%-24px)] px-4 py-2.5 rounded-xl bg-obsidian-850 border border-champagne-300/60 text-champagne-200 text-xs font-semibold shadow-2xl text-center"></div>
+  <div id="toastBanner" class="fixed top-4 left-1/2 -translate-x-1/2 z-[70] hidden max-w-md w-[calc(100%-24px)] px-4 py-2.5 rounded-xl bg-obsidian-850 border border-champagne-300/60 text-champagne-200 text-xs font-semibold shadow-2xl text-center"></div>
 
-  <!-- ==================== MAIN ADMIN PANEL PREVIEW ==================== -->
-  <main class="max-w-6xl mx-auto space-y-4">
+  <!-- ==================== ADMIN SIGN-IN GATE ==================== -->
+  <div id="adminGate" class="fixed inset-0 z-[60] bg-obsidian-950/95 flex items-center justify-center p-4">
+    <div class="lux-card w-full max-w-sm p-5 space-y-4 text-center">
+      <div class="space-y-1">
+        <div class="text-[10px] font-semibold uppercase tracking-[0.24em] text-champagne-300">PROJECT X PERCENT</div>
+        <h1 class="font-editorial text-2xl font-bold text-white">Admin Panel</h1>
+        <p id="gateMessage" class="text-xs text-slate-400">Checking your account...</p>
+      </div>
 
-    <!-- 1. Top Header with Branding, Preview Mode Badge, + New Request & Notification Bell -->
+      <p class="text-[11px] text-slate-400 leading-relaxed">
+        The admin panel opens only for<br />
+        <strong class="text-champagne-300 text-[11px] whitespace-nowrap">apostolicjoemerlucero22@gmail.com</strong>
+      </p>
+
+      <p id="gateError" class="hidden text-[11px] text-rose-300 leading-relaxed"></p>
+
+      <div class="space-y-2">
+        <a id="gateSignInBtn" href="index.html" class="btn-champagne block w-full py-2.5 text-xs uppercase tracking-wider text-center">
+          Go to Sign In
+        </a>
+        <button id="gateSwitchBtn" type="button" onclick="adminSignOut()" class="btn-obsidian w-full py-2.5 text-xs hidden">
+          Sign Out &amp; Use Another Account
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== MAIN ADMIN PANEL ==================== -->
+  <main id="adminMain" class="hidden max-w-6xl mx-auto space-y-4">
+
+    <!-- 1. Top Header with Branding, Live Badge, Refresh & Lock -->
     <header class="lux-card p-4 flex flex-wrap items-center justify-between gap-3 relative z-30">
       <div class="flex items-center gap-3 min-w-0">
         <svg width="42" height="42" viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg" aria-label="PROJECT X PERCENT Emblem" class="shrink-0 rounded-xl border border-champagne-300/40 bg-obsidian-950 p-1">
@@ -143,11 +174,12 @@
         <div class="min-w-0">
           <div class="flex items-center gap-2">
             <span class="text-[10px] font-semibold uppercase tracking-[0.22em] text-champagne-300 truncate">PROJECT X PERCENT</span>
-            <span id="modeBadge" class="px-2 py-0.5 rounded-full text-[9px] font-bold uppercase tracking-wider bg-champagne-400/15 text-champagne-300 border border-champagne-300/35 shrink-0">
-              Preview Mode
+            <span id="modeBadge" class="px-2 py-0.5 rounded-full text-[9px] font-bold uppercase tracking-wider bg-emerald-500/15 text-emerald-300 border border-emerald-400/35 shrink-0">
+              Live Data
             </span>
           </div>
           <h1 class="font-editorial text-2xl font-bold text-white leading-tight truncate">Admin Panel</h1>
+          <p id="lastUpdatedLabel" class="text-[10px] text-slate-500">Not loaded yet.</p>
         </div>
       </div>
 
@@ -158,7 +190,7 @@
             id="notifBellBtn"
             type="button"
             onclick="toggleNotificationPopover(event)"
-            aria-label="Incoming withdrawal alerts"
+            aria-label="Pending withdrawal alerts"
             class="btn-obsidian relative px-3 py-2 text-xs flex items-center gap-1.5"
           >
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="text-champagne-300">
@@ -174,18 +206,20 @@
             class="hidden absolute right-0 mt-2 w-80 sm:w-96 lux-card p-3 space-y-2.5 z-50 border border-champagne-300/50"
           >
             <div class="flex items-center justify-between border-b border-white/10 pb-2">
-              <span class="text-xs font-bold text-champagne-300">Incoming Withdrawals</span>
-              <button type="button" onclick="markAllNotificationsRead()" class="text-[11px] text-emerald-400 hover:underline font-semibold">
-                Mark all read
+              <span class="text-xs font-bold text-champagne-300">Pending Withdrawals</span>
+              <button type="button" onclick="loadPanelData()" class="text-[11px] text-emerald-400 hover:underline font-semibold">
+                Refresh
               </button>
             </div>
             <div id="notifListContainer" class="max-h-64 overflow-y-auto space-y-2 text-xs"></div>
           </div>
         </div>
 
-        <!-- Simulate Incoming Withdrawal Request -->
-        <button type="button" onclick="simulateNewRequest()" class="btn-champagne px-3.5 py-2 text-xs">
-          + New Request
+        <button id="refreshBtn" type="button" onclick="loadPanelData()" class="btn-champagne px-3.5 py-2 text-xs">
+          Refresh
+        </button>
+        <button type="button" onclick="adminSignOut()" class="btn-obsidian px-3 py-2 text-xs text-slate-300">
+          Sign Out
         </button>
       </div>
     </header>
@@ -195,7 +229,7 @@
       <div class="lux-card p-4">
         <div class="text-[10px] font-semibold uppercase tracking-widest text-slate-400">Platform Users</div>
         <div id="statPlatformUsers" class="font-editorial text-3xl font-bold text-white mt-1">0</div>
-        <div class="text-[11px] text-emerald-400 mt-0.5">Registered accounts</div>
+        <div id="statUsersSub" class="text-[11px] text-emerald-400 mt-0.5">Registered accounts</div>
       </div>
 
       <div class="lux-card p-4">
@@ -219,12 +253,12 @@
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-white/10 pb-3">
           <div>
             <h2 class="font-editorial text-xl font-bold text-white">Withdrawal Requests</h2>
-            <p class="text-xs text-slate-400">Review requestor details, payment channel, and account number.</p>
+            <p class="text-xs text-slate-400">Live requests from the players panel.</p>
           </div>
 
           <select
             id="withdrawalFilterSelect"
-            onchange="renderAll()"
+            onchange="renderPanel()"
             aria-label="Filter withdrawal requests"
             class="px-3 py-2 rounded-xl bg-obsidian-950 border border-white/15 focus:border-champagne-300/60 text-xs text-white outline-none"
           >
@@ -235,7 +269,9 @@
           </select>
         </div>
 
-        <div id="withdrawalRequestsList" class="space-y-2.5"></div>
+        <div id="withdrawalRequestsList" class="space-y-2.5">
+          <p class="py-8 text-center text-xs text-slate-400">Loading withdrawal requests...</p>
+        </div>
       </section>
 
       <!-- 4. Platform Users Section -->
@@ -243,19 +279,21 @@
         <div class="border-b border-white/10 pb-3 space-y-2.5">
           <div>
             <h2 class="font-editorial text-xl font-bold text-white">Platform Users</h2>
-            <p class="text-xs text-slate-400">Search registered members, wallet currency, and high scores.</p>
+            <p class="text-xs text-slate-400">Tap a user to see details and request history.</p>
           </div>
 
           <input
             id="userSearchInput"
             type="text"
-            oninput="renderAll()"
-            placeholder="Search name or email..."
+            oninput="renderPanel()"
+            placeholder="Search email or user ID..."
             class="w-full px-3.5 py-2 rounded-xl bg-obsidian-950 border border-white/15 focus:border-champagne-300/60 text-xs text-white outline-none"
           />
         </div>
 
-        <div id="platformUsersList" class="divide-y divide-white/10 max-h-[560px] overflow-y-auto pr-1"></div>
+        <div id="platformUsersList" class="divide-y divide-white/10 max-h-[560px] overflow-y-auto pr-1">
+          <p class="py-8 text-center text-xs text-slate-400">Loading users...</p>
+        </div>
       </section>
 
     </div>
@@ -281,15 +319,14 @@
           <label for="payoutDecisionSelect" class="block text-slate-300 mb-1 font-medium">Decision</label>
           <select id="payoutDecisionSelect" onchange="handleDecisionOptionChange()" class="w-full px-3 py-2.5 rounded-xl bg-obsidian-950 border border-white/15 focus:border-champagne-300/60 text-white outline-none">
             <option value="Success">Approve — Mark as Success (Paid)</option>
-            <option value="Rejected">Reject Request</option>
-            <option value="Pending">Keep as Pending</option>
+            <option value="Rejected">Reject — Return amount to balance</option>
           </select>
         </div>
 
         <div id="approvalFieldsBox" class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
           <div>
             <label for="payoutChannelSelect" class="block text-slate-300 mb-1 font-medium">Payout Channel</label>
-            <select id="payoutChannelSelect" class="w-full px-3 py-2.5 rounded-xl bg-obsidian-950 border border-white/15 focus:border-champagne-300/60 text-white outline-none">
+            <select id="payoutChannelSelect" disabled class="w-full px-3 py-2.5 rounded-xl bg-obsidian-950 border border-white/15 text-white outline-none opacity-70">
               <option value="GCash">GCash</option>
               <option value="Maya">Maya</option>
               <option value="Bank Transfer">Bank Transfer</option>
@@ -319,89 +356,55 @@
     </div>
   </div>
 
+  <!-- ==================== USER DETAILS MODAL ==================== -->
+  <div id="userDetailModal" class="fixed inset-0 z-50 hidden bg-black/80 flex items-center justify-center p-4">
+    <div class="lux-card w-full max-w-md p-4 sm:p-5 space-y-3">
+      <div class="flex items-center justify-between border-b border-white/10 pb-2.5">
+        <div>
+          <span class="text-[10px] font-semibold uppercase tracking-[0.2em] text-champagne-300">User Details</span>
+          <h3 id="userDetailTitle" class="font-editorial text-xl font-bold text-white leading-tight">User</h3>
+        </div>
+        <button type="button" onclick="closeUserDetail()" class="btn-obsidian px-2.5 py-1 text-xs">✕</button>
+      </div>
+
+      <div id="userDetailBody" class="text-xs space-y-1.5"></div>
+
+      <div class="border-t border-white/10 pt-2.5 space-y-1.5">
+        <div class="text-[10px] font-semibold uppercase tracking-widest text-slate-400">Withdrawal History</div>
+        <div id="userDetailWithdrawals" class="space-y-1.5 max-h-56 overflow-y-auto text-[11px]"></div>
+      </div>
+    </div>
+  </div>
+
+  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
   <script>
     // =========================================================================
-    // 1. PRE-POPULATED SAMPLE DATA FOR IMMEDIATE PREVIEW TESTING
+    // 0. CONNECTION TO THE USERS PANEL (FIREBASE LOGIN + SUPABASE DATA)
     // =========================================================================
+    // The same login as index.html. Only the admin email may see the data; the
+    // `admin` Edge Function checks the Firebase token and the email on the server.
+    const SUPABASE_URL = 'https://jmqrpxriloqvhhpdbxei.supabase.co';
+    const SUPABASE_ANON_KEY = 'sb_publishable_byJuthrRoHSzBRMDp9TGhw_niAWo5jh';
+    const ADMIN_URL = `${SUPABASE_URL}/functions/v1/admin`;
+    const ADMIN_EMAIL = 'apostolicjoemerlucero22@gmail.com';
+
+    const firebaseConfig = {
+      apiKey: "AIzaSyBeu3Ggwqu5IAPz8alXl-NR3ohmVk-ABQA",
+      authDomain: "joemer-ba80f.firebaseapp.com",
+      projectId: "joemer-ba80f",
+      storageBucket: "joemer-ba80f.firebasestorage.app",
+      messagingSenderId: "890726812781",
+      appId: "1:890726812781:web:b71f76553d6227a3b54364",
+      measurementId: "G-4BCV050M0K"
+    };
+    firebase.initializeApp(firebaseConfig);
+    const firebaseAuth = firebase.auth();
+
+    let users = [];
+    let withdrawalRequests = [];
     let notifOpen = false;
-    let requestCounter = 1;
-
-    const platformUsers = [
-      {
-        uid: 'usr_101',
-        name: 'Marco Reyes',
-        email: 'marco.reyes@example.com',
-        currency: 'PHP',
-        flappyBest: 44,
-        pianoBest: 126
-      },
-      {
-        uid: 'usr_102',
-        name: 'Claire Mendoza',
-        email: 'claire.mendoza@example.com',
-        currency: 'PHP',
-        flappyBest: 31,
-        pianoBest: 98
-      },
-      {
-        uid: 'usr_103',
-        name: 'Kenji Santos',
-        email: 'kenji.santos@example.com',
-        currency: 'USD',
-        flappyBest: 22,
-        pianoBest: 75
-      },
-      {
-        uid: 'usr_104',
-        name: 'Angela Villanueva',
-        email: 'angela.v@example.com',
-        currency: 'PHP',
-        flappyBest: 53,
-        pianoBest: 142
-      }
-    ];
-
-    const withdrawalRequests = [
-      {
-        id: 'req_1',
-        name: 'Marco Reyes',
-        amount: 250,
-        email: 'marco.reyes@example.com',
-        paymentMethod: 'GCash',
-        accountNumber: '0917 555 0192',
-        status: 'Pending',
-        unread: true,
-        referenceNumber: '',
-        adminNote: '',
-        timestampLabel: '2m ago'
-      },
-      {
-        id: 'req_2',
-        name: 'Claire Mendoza',
-        amount: 400,
-        email: 'claire.mendoza@example.com',
-        paymentMethod: 'Maya',
-        accountNumber: '0918 442 8810',
-        status: 'Pending',
-        unread: true,
-        referenceNumber: '',
-        adminNote: '',
-        timestampLabel: '9m ago'
-      },
-      {
-        id: 'req_3',
-        name: 'Angela Villanueva',
-        amount: 750,
-        email: 'angela.v@example.com',
-        paymentMethod: 'Bank Transfer',
-        accountNumber: '0048 9120 3314',
-        status: 'Success',
-        unread: false,
-        referenceNumber: 'BDO-7741209',
-        adminNote: 'Completed transfer',
-        timestampLabel: '1h ago'
-      }
-    ];
+    let loadedOnce = false;
 
     function showToast(message) {
       const banner = document.getElementById('toastBanner');
@@ -415,7 +418,7 @@
     }
 
     function escapeHtml(value) {
-      return String(value || '').replace(/[&<>"']/g, char => ({
+      return String(value == null ? '' : value).replace(/[&<>"']/g, char => ({
         '&': '&amp;',
         '<': '&lt;',
         '>': '&gt;',
@@ -432,8 +435,155 @@
       })}`;
     }
 
+    function formatDate(value) {
+      if (!value) return '—';
+      const date = new Date(value);
+      if (Number.isNaN(date.getTime())) return '—';
+      return date.toLocaleString('en-PH', {
+        year: 'numeric',
+        month: 'short',
+        day: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit'
+      });
+    }
+
+    function timeAgo(value) {
+      if (!value) return '';
+      const date = new Date(value);
+      if (Number.isNaN(date.getTime())) return '';
+      const seconds = Math.max(0, Math.floor((Date.now() - date.getTime()) / 1000));
+      if (seconds < 60) return 'Just now';
+      if (seconds < 3600) return `${Math.floor(seconds / 60)}m ago`;
+      if (seconds < 86400) return `${Math.floor(seconds / 3600)}h ago`;
+      if (seconds < 604800) return `${Math.floor(seconds / 86400)}d ago`;
+      return formatDate(value);
+    }
+
     // =========================================================================
-    // 2. NOTIFICATION BELL & INCOMING REQUEST SIMULATION
+    // 1. ADMIN SIGN-IN CHECK
+    // =========================================================================
+    function showGateError(message) {
+      const el = document.getElementById('gateError');
+      if (!el) return;
+      el.textContent = message || '';
+      el.classList.toggle('hidden', !message);
+    }
+
+    function showGate(message) {
+      document.getElementById('adminMain').classList.add('hidden');
+      document.getElementById('adminGate').classList.remove('hidden');
+      document.getElementById('modeBadge').textContent = 'Locked';
+      if (message) document.getElementById('gateMessage').textContent = message;
+
+      const signedIn = Boolean(firebaseAuth.currentUser);
+      document.getElementById('gateSignInBtn').classList.toggle('hidden', signedIn);
+      document.getElementById('gateSwitchBtn').classList.toggle('hidden', !signedIn);
+    }
+
+    async function adminSignOut() {
+      try {
+        await firebaseAuth.signOut();
+      } catch (error) {}
+      window.location.href = 'index.html';
+    }
+
+    async function checkAdminSession(user) {
+      showGateError('');
+
+      if (!user) {
+        showGate('Sign in with the admin account to continue.');
+        return;
+      }
+
+      const email = (user.email || '').toLowerCase().trim();
+      if (!user.emailVerified) {
+        showGate('Verify your email first, then open this page again.');
+        return;
+      }
+      if (email !== ADMIN_EMAIL.toLowerCase()) {
+        showGate('This account is not the admin.');
+        return;
+      }
+
+      document.getElementById('adminGate').classList.add('hidden');
+      document.getElementById('adminMain').classList.remove('hidden');
+      loadPanelData();
+    }
+
+    // =========================================================================
+    // 2. SERVER CALLS
+    // =========================================================================
+    async function adminRequest(action, payload = {}) {
+      const user = firebaseAuth.currentUser;
+      if (!user) {
+        showGate('Sign in with the admin account to continue.');
+        throw new Error('unauthorized');
+      }
+
+      const token = await user.getIdToken();
+      const response = await fetch(ADMIN_URL, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'apikey': SUPABASE_ANON_KEY,
+          'Authorization': `Bearer ${token}`
+        },
+        body: JSON.stringify({ action, ...payload })
+      });
+
+      if (response.status === 401 || response.status === 403) {
+        showGate('The server did not accept this account as admin.');
+        throw new Error('unauthorized');
+      }
+
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        const error = new Error(data.detail || data.error || `Server returned ${response.status}`);
+        error.code = data.error;
+        throw error;
+      }
+      return data;
+    }
+
+    async function loadPanelData(showErrors = false) {
+      if (!firebaseAuth.currentUser) {
+        showGate('Sign in with the admin account to continue.');
+        return;
+      }
+
+      const refreshBtn = document.getElementById('refreshBtn');
+      refreshBtn.disabled = true;
+      refreshBtn.textContent = 'Loading...';
+
+      try {
+        const data = await adminRequest('overview');
+        users = Array.isArray(data.users) ? data.users : [];
+        withdrawalRequests = Array.isArray(data.withdrawals) ? data.withdrawals : [];
+
+        document.getElementById('adminGate').classList.add('hidden');
+        document.getElementById('adminMain').classList.remove('hidden');
+        document.getElementById('modeBadge').textContent = 'Live Data';
+        document.getElementById('lastUpdatedLabel').textContent = `Updated ${new Date().toLocaleTimeString('en-PH')}`;
+        loadedOnce = true;
+        renderPanel();
+      } catch (error) {
+        if (error.message === 'unauthorized') return;
+        if (showErrors || !loadedOnce) {
+          if (!loadedOnce) showGate('Could not reach the server. Check your connection.');
+          showGateError('Could not reach the server. Check your connection.');
+        }
+        if (loadedOnce) showToast('Could not load live data. Try Refresh.');
+        document.getElementById('withdrawalRequestsList').innerHTML = `<p class="py-8 text-center text-xs text-slate-400">Could not load withdrawal requests.</p>`;
+        document.getElementById('platformUsersList').innerHTML = `<p class="py-8 text-center text-xs text-slate-400">Could not load users.</p>`;
+      } finally {
+        refreshBtn.disabled = false;
+        refreshBtn.textContent = 'Refresh';
+      }
+    }
+
+    // =========================================================================
+    // 3. NOTIFICATION BELL
     // =========================================================================
     function toggleNotificationPopover(event) {
       if (event) event.stopPropagation();
@@ -452,20 +602,9 @@
       }
     });
 
-    function markAllNotificationsRead() {
-      withdrawalRequests.forEach(item => {
-        item.unread = false;
-      });
-      renderAll();
-      showToast('All withdrawal alerts marked as read.');
-    }
-
     function jumpToRequest(requestId) {
       notifOpen = false;
       document.getElementById('notifPopover').classList.add('hidden');
-      const target = withdrawalRequests.find(item => item.id === requestId);
-      if (target) target.unread = false;
-      renderAll();
 
       const card = document.getElementById(`request-card-${requestId}`);
       if (card) {
@@ -473,82 +612,62 @@
         card.classList.remove('highlight-pulse');
         void card.offsetWidth;
         card.classList.add('highlight-pulse');
+      } else {
+        document.getElementById('withdrawalFilterSelect').value = 'ALL';
+        renderPanel();
+        const retry = document.getElementById(`request-card-${requestId}`);
+        if (retry) retry.scrollIntoView({ behavior: 'smooth', block: 'center' });
       }
     }
 
-    function simulateNewRequest() {
-      requestCounter += 1;
-      const samplePool = [
-        { name: 'Liam Ramos', email: 'liam.ramos@example.com', amount: 300, paymentMethod: 'GCash', accountNumber: '0926 710 5521' },
-        { name: 'Sofia Navarro', email: 'sofia.navarro@example.com', amount: 550, paymentMethod: 'Maya', accountNumber: '0915 883 1904' },
-        { name: 'Gabriel Tan', email: 'gabriel.tan@example.com', amount: 1200, paymentMethod: 'Bank Transfer', accountNumber: '1092 5518 0288' }
-      ];
-      const pick = samplePool[requestCounter % samplePool.length];
-      const created = {
-        id: `req_sim_${Date.now()}`,
-        name: pick.name,
-        amount: pick.amount,
-        email: pick.email,
-        paymentMethod: pick.paymentMethod,
-        accountNumber: pick.accountNumber,
-        status: 'Pending',
-        unread: true,
-        referenceNumber: '',
-        adminNote: '',
-        timestampLabel: 'Just now'
-      };
-
-      withdrawalRequests.unshift(created);
-      renderAll();
-      showToast(`New withdrawal alert: ${created.name} (${formatPhp(created.amount)})`);
-    }
-
     // =========================================================================
-    // 3. PAYOUT APPROVAL OPTIONS MODAL & QUICK REJECT
+    // 4. PAYOUT APPROVAL OPTIONS MODAL & QUICK REJECT
     // =========================================================================
     function openPayoutModal(requestId) {
       const req = withdrawalRequests.find(item => item.id === requestId);
       if (!req) return;
 
-      req.unread = false;
       document.getElementById('payoutTargetId').value = req.id;
-      document.getElementById('payoutModalTitle').textContent = `Payout — ${req.name}`;
+      document.getElementById('payoutModalTitle').textContent = `Payout — ${req.email || 'Player'}`;
       document.getElementById('payoutModalDetails').innerHTML = `
         <div class="flex items-center justify-between gap-2">
-          <span class="text-slate-400">Name:</span>
-          <span class="font-bold text-white">${escapeHtml(req.name)}</span>
+          <span class="text-slate-400">Email:</span>
+          <span class="text-champagne-300 break-all">${escapeHtml(req.email || '—')}</span>
         </div>
         <div class="flex items-center justify-between gap-2">
-          <span class="text-slate-400">Email:</span>
-          <span class="text-champagne-300 break-all">${escapeHtml(req.email)}</span>
+          <span class="text-slate-400">User ID:</span>
+          <span class="text-slate-300 font-mono text-[10px] break-all">${escapeHtml(req.firebase_uid)}</span>
         </div>
         <div class="flex items-center justify-between gap-2">
           <span class="text-slate-400">Amount:</span>
-          <span class="font-bold text-emerald-400 text-sm">${escapeHtml(formatPhp(req.amount))}</span>
+          <span class="font-bold text-emerald-400 text-sm">${escapeHtml(formatPhp(req.amount_php))}</span>
         </div>
         <div class="flex items-center justify-between gap-2">
           <span class="text-slate-400">Payment Method:</span>
-          <span class="text-slate-200">${escapeHtml(req.paymentMethod)}</span>
+          <span class="text-slate-200">${escapeHtml(req.payment_method)}</span>
         </div>
         <div class="flex items-center justify-between gap-2">
           <span class="text-slate-400">Account Number:</span>
-          <span class="font-semibold text-champagne-200">${escapeHtml(req.accountNumber)}</span>
+          <span class="font-semibold text-champagne-200">${escapeHtml(req.account_number)}</span>
+        </div>
+        <div class="flex items-center justify-between gap-2">
+          <span class="text-slate-400">Requested:</span>
+          <span class="text-slate-300">${escapeHtml(formatDate(req.created_at))}</span>
         </div>
       `;
 
       const decisionSelect = document.getElementById('payoutDecisionSelect');
-      decisionSelect.value = ['Success', 'Rejected', 'Pending'].includes(req.status) ? req.status : 'Success';
+      decisionSelect.value = 'Success';
+      decisionSelect.disabled = req.status !== 'Pending';
 
       const channelSelect = document.getElementById('payoutChannelSelect');
-      const hasOption = Array.from(channelSelect.options).some(opt => opt.value === req.paymentMethod);
-      channelSelect.value = hasOption ? req.paymentMethod : 'GCash';
+      channelSelect.value = req.payment_method;
 
-      document.getElementById('payoutRefInput').value = req.referenceNumber || '';
-      document.getElementById('payoutNoteInput').value = req.adminNote || '';
+      document.getElementById('payoutRefInput').value = req.reference_number || '';
+      document.getElementById('payoutNoteInput').value = req.admin_note || '';
       handleDecisionOptionChange();
 
       document.getElementById('payoutDecisionModal').classList.remove('hidden');
-      renderAll();
     }
 
     function closePayoutModal() {
@@ -560,57 +679,139 @@
       const approvalFields = document.getElementById('approvalFieldsBox');
       const noteLabel = document.getElementById('payoutNoteLabel');
       const submitBtn = document.getElementById('payoutSubmitBtn');
+      const req = withdrawalRequests.find(item => item.id === document.getElementById('payoutTargetId').value);
 
+      if (req && req.status !== 'Pending') {
+        approvalFields.classList.add('hidden');
+        noteLabel.textContent = 'Admin Note';
+        submitBtn.textContent = 'Already Reviewed';
+        submitBtn.disabled = true;
+        return;
+      }
+
+      submitBtn.disabled = false;
       if (decision === 'Success') {
         approvalFields.classList.remove('hidden');
         noteLabel.textContent = 'Admin Note (Optional)';
         submitBtn.textContent = 'Approve & Mark Success';
-      } else if (decision === 'Rejected') {
+      } else {
         approvalFields.classList.add('hidden');
         noteLabel.textContent = 'Rejection Reason (Optional)';
         submitBtn.textContent = 'Confirm Rejection';
-      } else {
-        approvalFields.classList.add('hidden');
-        noteLabel.textContent = 'Admin Note (Optional)';
-        submitBtn.textContent = 'Keep Pending';
       }
     }
 
-    function submitPayoutOptions(event) {
+    async function submitPayoutOptions(event) {
       event.preventDefault();
       const requestId = document.getElementById('payoutTargetId').value;
       const req = withdrawalRequests.find(item => item.id === requestId);
       if (!req) return;
+      if (req.status !== 'Pending') {
+        showToast('This request is already reviewed.');
+        return;
+      }
 
       const decision = document.getElementById('payoutDecisionSelect').value;
-      const chosenChannel = document.getElementById('payoutChannelSelect').value;
       const refNum = document.getElementById('payoutRefInput').value.trim();
       const noteText = document.getElementById('payoutNoteInput').value.trim();
 
-      req.status = decision;
-      req.unread = false;
-      if (decision === 'Success') {
-        req.paymentMethod = chosenChannel;
-        req.referenceNumber = refNum;
+      if (decision === 'Success' && !refNum) {
+        showToast('Add the payout reference number first.');
+        return;
       }
-      req.adminNote = noteText;
 
-      closePayoutModal();
-      renderAll();
-      showToast(`${req.name} marked as ${decision}.`);
+      const btn = document.getElementById('payoutSubmitBtn');
+      const label = btn.textContent;
+      btn.disabled = true;
+      btn.textContent = 'Saving...';
+
+      try {
+        await adminRequest('review', {
+          id: requestId,
+          decision,
+          referenceNumber: refNum,
+          adminNote: noteText
+        });
+        closePayoutModal();
+        showToast(`${req.email || 'Request'} marked as ${decision}.`);
+        await loadPanelData();
+      } catch (error) {
+        if (error.message !== 'unauthorized') showToast(error.message || 'Could not save the decision.');
+      } finally {
+        btn.disabled = false;
+        btn.textContent = label;
+        handleDecisionOptionChange();
+      }
     }
 
-    function quickRejectRequest(requestId) {
+    async function quickRejectRequest(requestId) {
       const req = withdrawalRequests.find(item => item.id === requestId);
       if (!req) return;
-      req.status = 'Rejected';
-      req.unread = false;
-      renderAll();
-      showToast(`Rejected withdrawal from ${req.name}.`);
+      if (!confirm(`Reject the ${formatPhp(req.amount_php)} request from ${req.email || 'this user'}? The amount goes back to their balance.`)) return;
+
+      try {
+        await adminRequest('review', { id: requestId, decision: 'Rejected', adminNote: 'Rejected by admin' });
+        showToast(`Rejected withdrawal from ${req.email || 'user'}.`);
+        await loadPanelData();
+      } catch (error) {
+        if (error.message !== 'unauthorized') showToast(error.message || 'Could not reject the request.');
+      }
     }
 
     // =========================================================================
-    // 4. RENDERING KPI CARDS, NOTIFICATIONS, WITHDRAWALS & USERS
+    // 5. USER DETAILS
+    // =========================================================================
+    function openUserDetail(uid) {
+      const user = users.find(item => item.firebase_uid === uid);
+      if (!user) return;
+
+      document.getElementById('userDetailTitle').textContent = user.email || 'User';
+      document.getElementById('userDetailBody').innerHTML = `
+        <div class="flex items-center justify-between gap-2">
+          <span class="text-slate-400">Email:</span>
+          <span class="text-champagne-300 break-all">${escapeHtml(user.email || '—')}</span>
+        </div>
+        <div class="flex items-center justify-between gap-2">
+          <span class="text-slate-400">User ID:</span>
+          <span class="text-slate-300 font-mono text-[10px] break-all">${escapeHtml(user.firebase_uid)}</span>
+        </div>
+        <div class="flex items-center justify-between gap-2">
+          <span class="text-slate-400">Balance:</span>
+          <span class="font-bold text-emerald-400">${escapeHtml(formatPhp(user.balance_php))}</span>
+        </div>
+        <div class="flex items-center justify-between gap-2">
+          <span class="text-slate-400">Total points:</span>
+          <span class="text-slate-200">${Number(user.total_points) || 0}</span>
+        </div>
+        <div class="flex items-center justify-between gap-2">
+          <span class="text-slate-400">Last active:</span>
+          <span class="text-slate-300">${escapeHtml(formatDate(user.updated_at))}</span>
+        </div>
+      `;
+
+      const history = withdrawalRequests.filter(item => item.firebase_uid === uid);
+      document.getElementById('userDetailWithdrawals').innerHTML = history.length
+        ? history.map(item => `
+          <div class="p-2 rounded-lg bg-obsidian-950/90 border border-white/10">
+            <div class="flex items-center justify-between gap-2">
+              <span class="font-bold text-champagne-300">${escapeHtml(formatPhp(item.amount_php))}</span>
+              ${getStatusBadge(item.status)}
+            </div>
+            <div class="text-slate-400 truncate">${escapeHtml(item.payment_method)} • ${escapeHtml(item.account_number)}</div>
+            <div class="text-slate-500">${escapeHtml(formatDate(item.created_at))}</div>
+          </div>
+        `).join('')
+        : '<p class="text-slate-500">No withdrawal requests.</p>';
+
+      document.getElementById('userDetailModal').classList.remove('hidden');
+    }
+
+    function closeUserDetail() {
+      document.getElementById('userDetailModal').classList.add('hidden');
+    }
+
+    // =========================================================================
+    // 6. RENDERING KPI CARDS, NOTIFICATIONS, WITHDRAWALS & USERS
     // =========================================================================
     function getStatusBadge(status) {
       if (status === 'Success') {
@@ -625,49 +826,51 @@
     function renderNotifications() {
       const badge = document.getElementById('notifBadgeCount');
       const listEl = document.getElementById('notifListContainer');
-      const unread = withdrawalRequests.filter(item => item.unread);
+      const pending = withdrawalRequests.filter(item => item.status === 'Pending');
 
       if (badge) {
-        badge.textContent = String(unread.length);
-        badge.classList.toggle('hidden', unread.length === 0);
+        badge.textContent = String(pending.length);
+        badge.classList.toggle('hidden', pending.length === 0);
       }
 
       if (!listEl) return;
-      if (withdrawalRequests.length === 0) {
-        listEl.innerHTML = `<p class="text-slate-400 text-center py-4">No incoming requests.</p>`;
+      if (!pending.length) {
+        listEl.innerHTML = `<p class="text-slate-400 text-center py-4">No pending requests.</p>`;
         return;
       }
 
-      listEl.innerHTML = withdrawalRequests.slice(0, 8).map(item => `
+      listEl.innerHTML = pending.slice(0, 10).map(item => `
         <button
           type="button"
           onclick="jumpToRequest('${escapeHtml(item.id)}')"
-          class="w-full text-left p-2.5 rounded-xl border transition ${item.unread ? 'bg-champagne-400/10 border-champagne-300/45' : 'bg-obsidian-950/75 border-white/10 hover:border-white/25'}"
+          class="w-full text-left p-2.5 rounded-xl border bg-champagne-400/10 border-champagne-300/45"
         >
           <div class="flex items-center justify-between gap-2">
-            <span class="font-bold text-white truncate">${escapeHtml(item.name)}</span>
-            <span class="font-bold text-champagne-300 shrink-0">${escapeHtml(formatPhp(item.amount))}</span>
+            <span class="font-bold text-white truncate">${escapeHtml(item.email || 'Player')}</span>
+            <span class="font-bold text-champagne-300 shrink-0">${escapeHtml(formatPhp(item.amount_php))}</span>
           </div>
-          <div class="text-[11px] text-slate-400 truncate">${escapeHtml(item.email)} • ${escapeHtml(item.paymentMethod)}</div>
+          <div class="text-[11px] text-slate-400 truncate">${escapeHtml(item.payment_method)} • ${escapeHtml(item.account_number)}</div>
           <div class="flex items-center justify-between mt-1 text-[10px]">
-            <span class="${item.unread ? 'text-amber-300 font-semibold' : 'text-slate-500'}">${item.unread ? 'Unread request' : escapeHtml(item.status)}</span>
-            <span class="text-slate-500">${escapeHtml(item.timestampLabel)}</span>
+            <span class="text-amber-300 font-semibold">Pending review</span>
+            <span class="text-slate-500">${escapeHtml(timeAgo(item.created_at))}</span>
           </div>
         </button>
       `).join('');
     }
 
-    function renderAll() {
+    function renderPanel() {
       // KPI Cards
-      document.getElementById('statPlatformUsers').textContent = String(platformUsers.length);
+      document.getElementById('statPlatformUsers').textContent = String(users.length);
+      const totalBalance = users.reduce((acc, user) => acc + (Number(user.balance_php) || 0), 0);
+      document.getElementById('statUsersSub').textContent = `${formatPhp(totalBalance)} total balances`;
 
       const pendingItems = withdrawalRequests.filter(item => item.status === 'Pending');
-      const pendingSum = pendingItems.reduce((acc, item) => acc + (Number(item.amount) || 0), 0);
+      const pendingSum = pendingItems.reduce((acc, item) => acc + (Number(item.amount_php) || 0), 0);
       document.getElementById('statPendingWithdrawals').textContent = String(pendingItems.length);
       document.getElementById('statPendingAmountSub').textContent = `${formatPhp(pendingSum)} awaiting review`;
 
       const successItems = withdrawalRequests.filter(item => item.status === 'Success');
-      const successSum = successItems.reduce((acc, item) => acc + (Number(item.amount) || 0), 0);
+      const successSum = successItems.reduce((acc, item) => acc + (Number(item.amount_php) || 0), 0);
       document.getElementById('statSuccessWithdrawals').textContent = String(successItems.length);
       document.getElementById('statSuccessAmountSub').textContent = `${formatPhp(successSum)} paid out`;
 
@@ -682,84 +885,106 @@
 
       const reqListEl = document.getElementById('withdrawalRequestsList');
       reqListEl.innerHTML = visibleRequests.length ? visibleRequests.map(item => `
-        <div id="request-card-${escapeHtml(item.id)}" class="p-3.5 rounded-xl bg-obsidian-950/90 border ${item.unread ? 'border-champagne-300/55' : 'border-white/10'} space-y-2.5">
+        <div id="request-card-${escapeHtml(item.id)}" class="p-3.5 rounded-xl bg-obsidian-950/90 border ${item.status === 'Pending' ? 'border-champagne-300/55' : 'border-white/10'} space-y-2.5">
           <div class="flex flex-wrap items-start justify-between gap-2">
             <div class="min-w-0">
               <div class="flex flex-wrap items-center gap-2">
-                <span class="font-bold text-sm text-white">${escapeHtml(item.name)}</span>
+                <span class="font-bold text-sm text-white break-all">${escapeHtml(item.email || 'No email')}</span>
                 ${getStatusBadge(item.status)}
-                ${item.unread ? `<span class="px-2 py-0.5 rounded-full text-[9px] font-bold uppercase bg-rose-500/20 text-rose-300 border border-rose-400/35">New</span>` : ''}
               </div>
-              <div class="text-xs text-champagne-300 break-all mt-0.5">${escapeHtml(item.email)}</div>
+              <div class="text-[10px] text-slate-400 font-mono break-all mt-0.5">${escapeHtml(item.firebase_uid)}</div>
             </div>
 
             <div class="text-right shrink-0">
-              <div class="font-editorial text-2xl font-bold text-emerald-400 leading-none">${escapeHtml(formatPhp(item.amount))}</div>
-              <div class="text-[10px] text-slate-500 mt-1">${escapeHtml(item.timestampLabel)}</div>
+              <div class="font-editorial text-2xl font-bold text-emerald-400 leading-none">${escapeHtml(formatPhp(item.amount_php))}</div>
+              <div class="text-[10px] text-slate-500 mt-1">${escapeHtml(timeAgo(item.created_at))}</div>
             </div>
           </div>
 
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-1.5 p-2.5 rounded-lg bg-obsidian-900/90 border border-white/5 text-xs">
             <div>
               <span class="text-slate-400">Payment Method:</span>
-              <span class="text-white font-semibold ml-1">${escapeHtml(item.paymentMethod)}</span>
+              <span class="text-white font-semibold ml-1">${escapeHtml(item.payment_method)}</span>
             </div>
             <div>
               <span class="text-slate-400">Account No.:</span>
-              <span class="text-champagne-200 font-semibold ml-1">${escapeHtml(item.accountNumber)}</span>
+              <span class="text-champagne-200 font-semibold ml-1">${escapeHtml(item.account_number)}</span>
             </div>
+            <div>
+              <span class="text-slate-400">Requested:</span>
+              <span class="text-slate-300 ml-1">${escapeHtml(formatDate(item.created_at))}</span>
+            </div>
+            ${item.reviewed_at ? `
+              <div>
+                <span class="text-slate-400">Reviewed:</span>
+                <span class="text-slate-300 ml-1">${escapeHtml(formatDate(item.reviewed_at))}</span>
+              </div>
+            ` : ''}
           </div>
 
-          ${item.referenceNumber || item.adminNote ? `
+          ${item.reference_number || item.admin_note ? `
             <div class="text-[11px] text-slate-400 flex flex-wrap gap-x-3 gap-y-0.5">
-              ${item.referenceNumber ? `<span>Ref: <strong class="text-emerald-400">${escapeHtml(item.referenceNumber)}</strong></span>` : ''}
-              ${item.adminNote ? `<span>Note: <span class="text-slate-300">${escapeHtml(item.adminNote)}</span></span>` : ''}
+              ${item.reference_number ? `<span>Ref: <strong class="text-emerald-400">${escapeHtml(item.reference_number)}</strong></span>` : ''}
+              ${item.admin_note ? `<span>Note: <span class="text-slate-300">${escapeHtml(item.admin_note)}</span></span>` : ''}
             </div>
           ` : ''}
 
           <div class="flex flex-wrap items-center justify-end gap-2 pt-1">
-            <button type="button" onclick="openPayoutModal('${escapeHtml(item.id)}')" class="btn-champagne px-3.5 py-1.5 text-xs">
-              Approve / Options
+            <button type="button" onclick="openUserDetail('${escapeHtml(item.firebase_uid)}')" class="btn-obsidian px-3 py-1.5 text-xs">
+              User Details
             </button>
-            ${item.status !== 'Rejected' ? `
+            ${item.status === 'Pending' ? `
+              <button type="button" onclick="openPayoutModal('${escapeHtml(item.id)}')" class="btn-champagne px-3.5 py-1.5 text-xs">
+                Approve / Options
+              </button>
               <button type="button" onclick="quickRejectRequest('${escapeHtml(item.id)}')" class="btn-obsidian px-3 py-1.5 text-xs text-rose-300">
                 Reject
               </button>
-            ` : ''}
+            ` : `
+              <button type="button" onclick="openPayoutModal('${escapeHtml(item.id)}')" class="btn-obsidian px-3 py-1.5 text-xs">
+                View
+              </button>
+            `}
           </div>
         </div>
       `).join('') : `<p class="py-8 text-center text-xs text-slate-400">No withdrawal requests match this filter.</p>`;
 
       // Platform Users List
       const query = (document.getElementById('userSearchInput').value || '').toLowerCase().trim();
-      const visibleUsers = platformUsers.filter(user =>
-        (user.name || '').toLowerCase().includes(query) ||
+      const visibleUsers = users.filter(user =>
         (user.email || '').toLowerCase().includes(query) ||
-        (user.currency || '').toLowerCase().includes(query)
+        (user.firebase_uid || '').toLowerCase().includes(query)
       );
 
       const usersListEl = document.getElementById('platformUsersList');
-      usersListEl.innerHTML = visibleUsers.length ? visibleUsers.map(user => `
-        <div class="py-2.5 flex items-center justify-between gap-3">
-          <div class="min-w-0">
-            <div class="flex items-center gap-2">
-              <span class="text-xs font-bold text-white truncate">${escapeHtml(user.name)}</span>
-              <span class="px-1.5 py-0.5 rounded bg-obsidian-950 border border-champagne-300/25 text-[9px] font-bold text-champagne-300 shrink-0">${escapeHtml(user.currency)}</span>
+      usersListEl.innerHTML = visibleUsers.length ? visibleUsers.map(user => {
+        const pendingCount = withdrawalRequests.filter(item => item.firebase_uid === user.firebase_uid && item.status === 'Pending').length;
+        return `
+          <button type="button" onclick="openUserDetail('${escapeHtml(user.firebase_uid)}')" class="w-full text-left py-2.5 flex items-center justify-between gap-3 hover:bg-white/5 rounded-lg px-1.5 transition">
+            <div class="min-w-0">
+              <div class="flex items-center gap-2">
+                <span class="text-xs font-bold text-white truncate">${escapeHtml(user.email || 'No email')}</span>
+                ${pendingCount ? `<span class="px-1.5 py-0.5 rounded bg-amber-500/15 border border-amber-500/30 text-[9px] font-bold text-amber-300 shrink-0">${pendingCount} pending</span>` : ''}
+              </div>
+              <div class="text-[10px] text-slate-400 font-mono truncate">${escapeHtml(user.firebase_uid)}</div>
+              <div class="text-[10px] text-slate-500">${escapeHtml(timeAgo(user.updated_at))}</div>
             </div>
-            <div class="text-[11px] text-slate-400 truncate">${escapeHtml(user.email)}</div>
-          </div>
 
-          <div class="text-right shrink-0 text-[11px]">
-            <div class="text-champagne-300 font-semibold">Flappy: ${Number(user.flappyBest) || 0}</div>
-            <div class="text-emerald-400 font-semibold">Piano: ${Number(user.pianoBest) || 0}</div>
-          </div>
-        </div>
-      `).join('') : `<p class="py-8 text-center text-xs text-slate-400">No platform users found.</p>`;
+            <div class="text-right shrink-0 text-[11px]">
+              <div class="text-champagne-300 font-bold">${escapeHtml(formatPhp(user.balance_php))}</div>
+              <div class="text-emerald-400 font-semibold">${Number(user.total_points) || 0} pts</div>
+            </div>
+          </button>
+        `;
+      }).join('') : `<p class="py-8 text-center text-xs text-slate-400">No platform users found.</p>`;
     }
 
-    // Render sample preview immediately on load
-    renderAll();
+    // Start: follow the same Firebase session as the users panel.
+    firebaseAuth.onAuthStateChanged(user => {
+      checkAdminSession(user).catch(() => {
+        showGate('Could not check your account. Reload the page.');
+      });
+    });
   </script>
 </body>
 </html>
-```
