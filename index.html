@@ -468,6 +468,12 @@
           <span>Continue with Google</span>
         </button>
 
+        <div id="googleWebViewNotice" class="hidden rounded-xl border border-champagne-300/20 bg-obsidian-950/70 p-3 text-left text-xs leading-relaxed text-slate-300">
+          <p>Google blocks Google sign-in inside the app's built-in browser. It also cannot see the Google accounts saved on your phone there. Open this page in Chrome or Safari, then tap “Continue with Google” again.</p>
+          <a id="googleWebViewOpenLink" class="mt-2 inline-block break-all text-[10px] text-champagne-200 underline" href="" target="_blank" rel="noopener">Open in Chrome</a>
+          <button type="button" onclick="copyPageLinkForBrowser()" class="mt-2 block text-[10px] text-slate-400 underline">Copy page link</button>
+        </div>
+
         <div id="googleAccountLinkNotice" class="hidden rounded-xl border border-champagne-300/20 bg-obsidian-950/70 p-3 text-left text-xs leading-relaxed text-slate-300">
           <p>This Google email already has an account. Enter its password above and sign in to link Google for next time.</p>
           <button type="button" onclick="cancelGoogleAccountLink()" class="mt-2 text-[10px] text-slate-400 underline">Cancel</button>
@@ -1682,20 +1688,138 @@
       }
     }
 
+    // The OAuth "Web client" ID of this Firebase project. It ends in
+    // .apps.googleusercontent.com. Get it from Google Cloud Console →
+    // Credentials, or from the client_type 3 entry in google-services.json.
+    const GOOGLE_WEB_CLIENT_ID = '';
+
+    // AppMint (FreeWebToApk) apps expose this bridge. It opens Android's own
+    // Google account picker, so the accounts saved on the phone show up.
+    function hasNativeGoogleBridge() {
+      return !!(window.WebToApkAuth && typeof window.WebToApkAuth.signInWithGoogle === 'function');
+    }
+
+    // Google blocks OAuth inside an app's built-in WebView. The phone's Google
+    // accounts also live in the real browser, so the sign-in must run there.
+    function isEmbeddedWebView() {
+      const ua = navigator.userAgent || '';
+      const androidWebView = /Android/i.test(ua) && (/; wv\)/i.test(ua) || /Version\/[\d.]+.*Chrome/i.test(ua));
+      const iosWebView = /iPhone|iPad|iPod/i.test(ua) && !/Safari/i.test(ua);
+      const inAppBrowser = /FBAN|FBAV|FB_IAB|Instagram|Line\/|MicroMessenger|Snapchat|Twitter/i.test(ua);
+      return androidWebView || iosWebView || inAppBrowser;
+    }
+
+    function isMobileDevice() {
+      return /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || '');
+    }
+
+    function browserHandoffUrl() {
+      const page = window.location.href;
+      const ua = navigator.userAgent || '';
+      // Android: ask the system to open Chrome. iOS: ask Safari to open it.
+      if (/Android/i.test(ua)) {
+        const rest = page.replace(/^https?:\/\//, '');
+        return `intent://${rest}#Intent;scheme=https;package=com.android.chrome;end`;
+      }
+      if (/iPhone|iPad|iPod/i.test(ua)) return `x-safari-${page}`;
+      return page;
+    }
+
+    function showGoogleWebViewNotice() {
+      const notice = document.getElementById('googleWebViewNotice');
+      const link = document.getElementById('googleWebViewOpenLink');
+      if (!notice || !link) return;
+      link.href = browserHandoffUrl();
+      link.textContent = /Android/i.test(navigator.userAgent || '') ? 'Open in Chrome' : 'Open in browser';
+      notice.classList.remove('hidden');
+      notice.scrollIntoView({ block: 'nearest' });
+    }
+
+    function copyPageLinkForBrowser() {
+      const page = window.location.href;
+      const done = () => showToast('Link copied. Paste it in Chrome or Safari.');
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(page).then(done).catch(() => window.prompt('Copy this link:', page));
+      } else {
+        window.prompt('Copy this link:', page);
+      }
+    }
+
+    // Native Google sign-in for the AppMint app. Android shows its own account
+    // picker, then we trade the Google ID token for a Firebase session. The
+    // session stays inside the app, so nothing has to come back from a browser.
+    async function signInWithNativeGoogle() {
+      const result = await window.WebToApkAuth.signInWithGoogle(GOOGLE_WEB_CLIENT_ID);
+      const credential = firebase.auth.GoogleAuthProvider.credential(result.idToken);
+      try {
+        await firebaseAuth.signInWithCredential(credential);
+      } catch (error) {
+        if (error.code === 'auth/account-exists-with-different-credential') {
+          showGoogleLinkPromptFor(credential, error.email || result.email);
+          return;
+        }
+        throw error;
+      }
+      // Google accounts are already verified, so they must show up in the
+      // admin panel at once, without any extra step.
+      if (firebaseAuth.currentUser) recordPlatformUser(firebaseAuth.currentUser);
+    }
+
+    function showNativeGoogleError(error) {
+      const code = error && error.message ? error.message : '';
+      if (code === 'cancelled') return;
+      if (code === 'missing_web_client_id') {
+        showToast('Google sign-in is not configured yet. Add the Web client ID in index.html.');
+        return;
+      }
+      if (code === 'google_play_services_unavailable') {
+        showToast('No Google account found. Add a Google account to this phone and check the app SHA-1 in Firebase.');
+        return;
+      }
+      showToast(`Google sign-in failed: ${code || 'unknown error'}`);
+    }
+
     async function handleGoogleSignIn() {
       const button = document.getElementById('googleSignInBtn');
       const provider = new firebase.auth.GoogleAuthProvider();
+      // Reuse the account already signed in on the phone; only ask for a pick
+      // when there is more than one account in the browser.
       provider.setCustomParameters({ prompt: 'select_account' });
       button.disabled = true;
       button.classList.add('opacity-60');
 
+      const nativeApp = hasNativeGoogleBridge();
+      document.getElementById('googleWebViewNotice').classList.add('hidden');
+
+      if (!nativeApp && isEmbeddedWebView()) {
+        button.disabled = false;
+        button.classList.remove('opacity-60');
+        showGoogleWebViewNotice();
+        return;
+      }
+
       try {
+        // Inside the AppMint app, use the phone's own Google account picker.
+        if (nativeApp) {
+          await signInWithNativeGoogle();
+          return;
+        }
+        // Redirect runs in the full browser on phones, so the accounts saved
+        // there appear in the Google chooser. The popup stays on desktop.
+        if (isMobileDevice()) {
+          await firebaseAuth.signInWithRedirect(provider);
+          return;
+        }
         await firebaseAuth.signInWithPopup(provider);
         // Google accounts are already verified, so they must show up in the
         // admin panel at once, without any extra step.
         if (firebaseAuth.currentUser) recordPlatformUser(firebaseAuth.currentUser);
       } catch (error) {
-        if (error.code === 'auth/popup-blocked') {
+        if (!error.code && error.message) {
+          showNativeGoogleError(error);
+          return;
+        }
+        if (error.code === 'auth/popup-blocked' || error.code === 'auth/operation-not-supported-in-this-environment') {
           try {
             await firebaseAuth.signInWithRedirect(provider);
             return;
@@ -1732,10 +1856,19 @@
         showToast('This Google email already has an account. Sign in with email and password instead.');
         return;
       }
+      showGoogleLinkPromptFor(credential, error.email);
+    }
+
+    // Used by both the web flow and the native AppMint flow.
+    function showGoogleLinkPromptFor(credential, email) {
+      if (!credential || !email) {
+        showToast('This Google email already has an account. Sign in with email and password instead.');
+        return;
+      }
       pendingGoogleCredential = credential;
-      pendingGoogleEmail = error.email.toLowerCase();
+      pendingGoogleEmail = email.toLowerCase();
       setAuthMode('login');
-      document.getElementById('authUsername').value = error.email;
+      document.getElementById('authUsername').value = email;
       document.getElementById('googleAccountLinkNotice').classList.remove('hidden');
       document.getElementById('authPassword').focus();
       showToast('Enter your existing password to connect Google sign-in.');
@@ -1793,6 +1926,11 @@
       pianoPrevTime = null;
       try {
         await firebaseAuth.signOut();
+        // Clears Android's saved Google choice, so the next sign-in shows the
+        // account picker again instead of reusing the last account.
+        if (hasNativeGoogleBridge() && typeof window.WebToApkAuth.signOutGoogle === 'function') {
+          try { await window.WebToApkAuth.signOutGoogle(); } catch (error) { /* nothing saved */ }
+        }
         showToast('Signed out.');
       } catch (error) {
         showToast(authErrorMessage(error));
