@@ -1133,6 +1133,18 @@
     }
 
     async function activateFirebaseSession(user) {
+      if (!activeFirebaseUser || activeFirebaseUser.uid !== user.uid) return false;
+
+      appState = {
+        ...createDefaultState(),
+        loggedIn: true,
+        currentUser: user.email ? user.email.split('@')[0] : 'account'
+      };
+      document.getElementById('emailVerificationPanel').classList.add('hidden');
+      document.getElementById('authForm').classList.remove('hidden');
+      document.getElementById('authModeSwitcher').classList.remove('hidden');
+      renderAll();
+
       let data = {};
       let profileExists = false;
       let profileError = null;
@@ -1148,12 +1160,10 @@
 
       if (!activeFirebaseUser || activeFirebaseUser.uid !== user.uid) return;
 
-      const safeCurrency = data.currency === 'USD' ? 'USD' : 'PHP';
       appState = {
-        ...createDefaultState(),
-        loggedIn: true,
-        currentUser: data.displayName || user.email.split('@')[0],
-        currency: safeCurrency,
+        ...appState,
+        currentUser: data.displayName || appState.currentUser,
+        currency: data.currency === 'USD' ? 'USD' : 'PHP',
         activeTab: ['shop', 'game', 'reseller', 'referrals'].includes(data.activeTab) ? data.activeTab : 'shop',
         activeGame: 'menu',
         pianoSong: typeof data.pianoSong === 'string' ? data.pianoSong : 'let_it_be',
@@ -1175,9 +1185,6 @@
       } catch (error) {
         console.error('Local profile cache failed:', error);
       }
-      document.getElementById('emailVerificationPanel').classList.add('hidden');
-      document.getElementById('authForm').classList.remove('hidden');
-      document.getElementById('authModeSwitcher').classList.remove('hidden');
       renderAll();
 
       if (profileError) {
