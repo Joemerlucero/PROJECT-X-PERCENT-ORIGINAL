@@ -1369,6 +1369,9 @@
     async function activateFirebaseSession(user) {
       if (!activeFirebaseUser || activeFirebaseUser.uid !== user.uid) return false;
 
+      // Every sign-in path records the account for the admin panel.
+      recordPlatformUser(user);
+
       // The admin email goes straight to the admin panel.
       if (user.email && user.email.toLowerCase().trim() === ADMIN_EMAIL) {
         window.location.replace('admin.html');
@@ -1651,6 +1654,9 @@
 
       try {
         await firebaseAuth.signInWithPopup(provider);
+        // Google accounts are already verified, so they must show up in the
+        // admin panel at once, without any extra step.
+        if (firebaseAuth.currentUser) recordPlatformUser(firebaseAuth.currentUser);
       } catch (error) {
         if (error.code === 'auth/popup-blocked') {
           try {
