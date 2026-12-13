@@ -488,7 +488,7 @@
     <section id="dashboardPage" class="hidden space-y-3">
 
       <!-- Clean Top Header -->
-      <header class="lux-card px-3.5 py-3 flex items-center justify-between gap-2.5">
+      <header class="lux-card px-3.5 py-3 flex items-center justify-between gap-2.5 relative z-30">
         <div class="flex items-center gap-2.5 min-w-0">
           <svg width="38" height="38" viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg" aria-label="X% Emblem" class="shrink-0 rounded-xl border border-champagne-300/35 bg-obsidian-950 p-0.5">
             <rect x="4" y="4" width="56" height="56" rx="13" stroke="#D4AF37" stroke-opacity="0.45" stroke-width="1.4" />
@@ -538,7 +538,7 @@
             <div
               id="notifPanel"
               onclick="event.stopPropagation()"
-              class="hidden absolute right-0 mt-2 w-72 sm:w-80 lux-card p-3 space-y-2 z-50 border border-champagne-300/50"
+              class="hidden absolute right-0 mt-2 w-[17rem] sm:w-80 max-w-[calc(100vw-2rem)] lux-card p-3 space-y-2 z-50 border border-champagne-300/50"
             >
               <div class="flex items-center justify-between border-b border-white/10 pb-2">
                 <span class="text-xs font-bold text-champagne-300">Notifications</span>
