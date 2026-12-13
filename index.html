@@ -546,6 +546,22 @@
         </div>
       </section>
 
+      <!-- Withdrawal History -->
+      <section id="withdrawalHistoryCard" class="lux-card p-3.5 space-y-2">
+        <div class="flex items-center justify-between gap-2">
+          <div>
+            <div class="text-[10px] font-semibold uppercase tracking-[0.18em] text-slate-400">Withdrawals</div>
+            <h2 class="font-editorial text-lg font-bold text-white leading-tight">History</h2>
+          </div>
+          <button type="button" onclick="loadMyWithdrawals()" class="btn-obsidian px-3 py-1.5 text-[11px]">
+            Refresh
+          </button>
+        </div>
+        <div id="withdrawalHistoryList" class="space-y-1.5 text-[11px]">
+          <p class="text-slate-500">Loading...</p>
+        </div>
+      </section>
+
       <!-- Single 2x2 Navigation Grid -->
       <nav id="primaryNav" aria-label="Primary Sections" class="grid grid-cols-2 gap-2.5">
         <button id="nav-shop" type="button" onclick="selectView('shop')" class="nav-tile active">
@@ -1388,6 +1404,7 @@
       }
       renderAll();
       refreshCloudBalance();
+      loadMyWithdrawals();
 
       if (profileError) {
         showToast('Signed in, but cloud profile could not load. Check Firestore setup and rules.');
@@ -1892,29 +1909,64 @@
       return '<span class="px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-300 border border-amber-500/30 font-bold">Pending</span>';
     }
 
-    async function loadMyWithdrawals() {
-      const listEl = document.getElementById('myWithdrawalsList');
-      if (!listEl || !activeFirebaseUser) return;
-      try {
-        const data = await withdrawRequest('mine');
-        const rows = data && Array.isArray(data.withdrawals) ? data.withdrawals : [];
-        if (!rows.length) {
-          listEl.innerHTML = '<p class="text-slate-500">No requests yet.</p>';
-          return;
+    function formatWithdrawalDate(value) {
+      const date = new Date(value || '');
+      if (!value || isNaN(date.getTime())) return '';
+      return date.toLocaleString('en-PH', {
+        month: 'short', day: 'numeric', year: 'numeric',
+        hour: '2-digit', minute: '2-digit'
+      });
+    }
+
+    function withdrawalRowsHtml(rows) {
+      return rows.map(row => {
+        const notes = [];
+        if (row.status === 'Success' && row.reference_number) {
+          notes.push(`Ref: ${escapeHtml(row.reference_number)}`);
         }
-        listEl.innerHTML = rows.map(row => `
+        if (row.status === 'Rejected' && row.admin_note) {
+          notes.push(`Reason: ${escapeHtml(row.admin_note)}`);
+        }
+        const when = formatWithdrawalDate(row.created_at);
+        return `
           <div class="p-2 rounded-lg bg-obsidian-950/90 border border-white/10">
             <div class="flex items-center justify-between gap-2">
               <span class="font-bold text-champagne-300">${escapeHtml(formatMicroBalance(Number(row.amount_php) || 0))}</span>
               ${withdrawalStatusBadge(row.status)}
             </div>
             <div class="text-slate-400 truncate">${escapeHtml(row.payment_method)} • ${escapeHtml(row.account_number)}</div>
+            ${when ? `<div class="text-slate-500">${escapeHtml(when)}</div>` : ''}
+            ${notes.map(note => `<div class="text-slate-400 truncate">${note}</div>`).join('')}
           </div>
-        `).join('');
+        `;
+      }).join('');
+    }
+
+    // Shows the player's own withdrawal requests, newest first, in the dashboard
+    // card and in the withdraw modal.
+    async function loadMyWithdrawals() {
+      const lists = [
+        document.getElementById('withdrawalHistoryList'),
+        document.getElementById('myWithdrawalsList')
+      ].filter(Boolean);
+      if (!lists.length || !activeFirebaseUser) return;
+      try {
+        const data = await withdrawRequest('mine');
+        const rows = data && Array.isArray(data.withdrawals) ? data.withdrawals : [];
+        const html = rows.length
+          ? withdrawalRowsHtml(rows)
+          : '<p class="text-slate-500">No withdrawal requests yet.</p>';
+        lists.forEach(el => { el.innerHTML = html; });
       } catch (error) {
-        listEl.innerHTML = '<p class="text-slate-500">Could not load requests.</p>';
+        const html = '<p class="text-slate-500">Could not load your withdrawals.</p>';
+        lists.forEach(el => { el.innerHTML = html; });
       }
     }
+
+    // Picks up new Pending, Success or Rejected status when the player comes back.
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden && activeFirebaseUser) loadMyWithdrawals();
+    });
 
     async function submitWithdrawal(event) {
       event.preventDefault();
