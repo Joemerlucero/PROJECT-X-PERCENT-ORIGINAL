@@ -1470,6 +1470,7 @@
       refreshCloudBalance();
       loadMyWithdrawals();
       loadNotifications();
+      startNotifPolling();
 
       if (profileError) {
         showToast('Signed in, but cloud profile could not load. Check Firestore setup and rules.');
@@ -2041,6 +2042,27 @@
     // Notification bell: announcements and withdrawal status changes
     // =========================================================================
     let notifOpen = false;
+    let notifPollTimer = null;
+    // The bell ids already shown to this player, used to spot a new one.
+    let notifSeenIds = null;
+
+    function stopNotifPolling() {
+      if (notifPollTimer) clearInterval(notifPollTimer);
+      notifPollTimer = null;
+      notifSeenIds = null;
+    }
+
+    // Checks the bell every 10 seconds, so a new announcement or a withdrawal
+    // status change reaches the player without a page reload.
+    function startNotifPolling() {
+      stopNotifPolling();
+      if (!activeFirebaseUser) return;
+      notifPollTimer = setInterval(() => {
+        if (document.hidden || !activeFirebaseUser) return;
+        loadNotifications();
+        loadMyWithdrawals();
+      }, 10000);
+    }
 
     function notifTimeLabel(value) {
       const date = new Date(value || '');
@@ -2093,8 +2115,27 @@
       try {
         const data = await supabaseBalanceRequest('notifications');
         const items = data && Array.isArray(data.items) ? data.items : [];
+        const isFirstLoad = notifSeenIds === null;
+        if (isFirstLoad) notifSeenIds = new Set();
+        const fresh = items.filter(item => item.id && !notifSeenIds.has(item.id));
+        items.forEach(item => { if (item.id) notifSeenIds.add(item.id); });
         renderNotifBadge(data ? data.unread : 0);
         if (list) list.innerHTML = notifRowsHtml(items);
+        // A new item is told at once with a toast and a shaking bell.
+        if (!isFirstLoad && fresh.length) {
+          const newest = fresh[0];
+          showToast(newest.kind === 'announcement'
+            ? `New announcement: ${newest.title}`
+            : String(newest.title || 'New notification'));
+          const bell = document.getElementById('notifBellBtn');
+          if (bell) {
+            bell.classList.remove('animate-bounce');
+            void bell.offsetWidth;
+            bell.classList.add('animate-bounce');
+            clearTimeout(loadNotifications._pulse);
+            loadNotifications._pulse = setTimeout(() => bell.classList.remove('animate-bounce'), 3000);
+          }
+        }
         if (options.markRead) {
           await supabaseBalanceRequest('notifications_read');
           renderNotifBadge(0);
@@ -3944,6 +3985,7 @@
         clearCachedBalance();
         liveRewardPreviewPoints = 0;
         appState = createDefaultState();
+        stopNotifPolling();
         document.getElementById('emailVerificationPanel').classList.add('hidden');
         document.getElementById('authForm').classList.remove('hidden');
         document.getElementById('authModeSwitcher').classList.remove('hidden');
