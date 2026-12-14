@@ -1707,7 +1707,7 @@
     // The OAuth "Web client" ID of this Firebase project. It ends in
     // .apps.googleusercontent.com. Get it from Google Cloud Console →
     // Credentials, or from the client_type 3 entry in google-services.json.
-    const GOOGLE_WEB_CLIENT_ID = '';
+    const GOOGLE_WEB_CLIENT_ID = '890726812781-k3c9mbnvliq28jh9dk5ab43depr0eigj.apps.googleusercontent.com';
 
     // AppMint (FreeWebToApk) apps expose this bridge. It opens Android's own
     // Google account picker, so the accounts saved on the phone show up.
@@ -1838,6 +1838,69 @@
       showToast(`Google sign-in failed: ${describeNativeGoogleFailure(error)}`, 6000);
     }
 
+    // Google Identity Services hands the account back to this page, not to
+    // Firebase's firebaseapp.com handler. Some Android browsers partition
+    // storage per site, and the handler then loses the sign-in state and shows
+    // "missing initial state". This flow never leaves this page.
+    function loadGoogleGis() {
+      if (window.google && window.google.accounts && window.google.accounts.oauth2) {
+        return Promise.resolve(window.google.accounts.oauth2);
+      }
+      if (!window.gisLoader) {
+        window.gisLoader = new Promise(function (resolve, reject) {
+          const script = document.createElement('script');
+          script.src = 'https://accounts.google.com/gsi/client';
+          script.async = true;
+          script.onload = function () {
+            if (window.google && window.google.accounts && window.google.accounts.oauth2) {
+              resolve(window.google.accounts.oauth2);
+            } else {
+              reject(new Error('gis_unavailable'));
+            }
+          };
+          script.onerror = function () { reject(new Error('gis_unavailable')); };
+          document.head.appendChild(script);
+        });
+      }
+      return window.gisLoader;
+    }
+
+    // Asks Google for an access token in this page, then trades it for a
+    // Firebase session. No redirect and no shared browser storage are needed.
+    async function signInWithGoogleToken() {
+      if (!GOOGLE_WEB_CLIENT_ID) throw new Error('missing_web_client_id');
+      const oauth2 = await loadGoogleGis();
+      const accessToken = await new Promise(function (resolve, reject) {
+        let settled = false;
+        const finish = function (fn, value) { if (!settled) { settled = true; fn(value); } };
+        const client = oauth2.initTokenClient({
+          client_id: GOOGLE_WEB_CLIENT_ID,
+          scope: 'openid email profile',
+          callback: function (response) {
+            if (response && response.access_token) finish(resolve, response.access_token);
+            else finish(reject, new Error((response && response.error) || 'no_access_token'));
+          },
+          error_callback: function (error) {
+            const type = (error && error.type) || 'unknown';
+            const text = (error && (error.message || error.type)) || 'google_error';
+            finish(reject, new Error(type === 'popup_closed' ? 'popup_closed' : text));
+          }
+        });
+        client.requestAccessToken({ prompt: 'select_account' });
+      });
+      const credential = firebase.auth.GoogleAuthProvider.credential(null, accessToken);
+      try {
+        await firebaseAuth.signInWithCredential(credential);
+      } catch (error) {
+        if (error.code === 'auth/account-exists-with-different-credential') {
+          showGoogleLinkPromptFor(credential, error.email);
+          return;
+        }
+        throw error;
+      }
+      if (firebaseAuth.currentUser) recordPlatformUser(firebaseAuth.currentUser);
+    }
+
     async function handleGoogleSignIn() {
       const button = document.getElementById('googleSignInBtn');
       const provider = new firebase.auth.GoogleAuthProvider();
@@ -1863,11 +1926,21 @@
           await signInWithNativeGoogle();
           return;
         }
-        // Try the popup first on every device. A popup keeps the sign-in on
-        // this page, so the browser still has the state Firebase needs when
-        // the account comes back. The redirect flow loses that state in some
-        // Android browsers, and Firebase then shows "missing initial state"
-        // on its own firebaseapp.com page. The redirect stays as a fallback.
+        // Ask Google directly first. This keeps the whole sign-in on this
+        // page, so a browser that blocks shared storage cannot lose the state.
+        try {
+          await signInWithGoogleToken();
+          return;
+        } catch (gisError) {
+          const gisText = (gisError && (gisError.message || gisError.code)) || '';
+          if (gisText === 'popup_closed' || /origin|not allowed/i.test(gisText)) {
+            // Google closes the window without a word when this site is not
+            // listed in the OAuth client yet, so give the exact fix.
+            showToast('Google did not finish. Approve this site once: Google Cloud Console → Credentials → the Firebase web client → Authorized JavaScript origins → add https://joemerlucero.github.io.', 9000);
+            return;
+          }
+        }
+        // Firebase's own popup stays as the fallback for other cases.
         await firebaseAuth.signInWithPopup(provider);
         // Google accounts are already verified, so they must show up in the
         // admin panel at once, without any extra step.
@@ -1890,15 +1963,12 @@
           return;
         }
         if (error.code === 'auth/popup-blocked' || error.code === 'auth/operation-not-supported-in-this-environment') {
-          try {
-            await firebaseAuth.signInWithRedirect(provider);
-            return;
-          } catch (redirectError) {
-            showGoogleSignInError(redirectError);
-          }
-        } else {
-          showGoogleSignInError(error);
+          // The redirect flow lands on Firebase's own page, which some Android
+          // browsers cannot finish. Ask for the popup permission instead.
+          showToast('The browser blocked the Google window. Allow pop-ups for this site, then tap Continue with Google again.', 6000);
+          return;
         }
+        showGoogleSignInError(error);
       } finally {
         button.disabled = false;
         button.classList.remove('opacity-60');
