@@ -1920,6 +1920,7 @@
         return;
       }
 
+      let gisTrouble = false;
       try {
         // Inside the AppMint app, use the phone's own Google account picker.
         if (nativeApp) {
@@ -1933,12 +1934,7 @@
           return;
         } catch (gisError) {
           const gisText = (gisError && (gisError.message || gisError.code)) || '';
-          if (gisText === 'popup_closed' || /origin|not allowed/i.test(gisText)) {
-            // Google closes the window without a word when this site is not
-            // listed in the OAuth client yet, so give the exact fix.
-            showToast('Google did not finish. Approve this site once: Google Cloud Console → Credentials → the Firebase web client → Authorized JavaScript origins → add https://joemerlucero.github.io.', 9000);
-            return;
-          }
+          gisTrouble = /popup_closed|origin|not allowed|gis_unavailable/i.test(gisText);
         }
         // Firebase's own popup stays as the fallback for other cases.
         await firebaseAuth.signInWithPopup(provider);
@@ -1947,6 +1943,13 @@
         if (firebaseAuth.currentUser) recordPlatformUser(firebaseAuth.currentUser);
       } catch (error) {
         if (error.code === 'auth/cancelled-popup-request' || error.code === 'auth/popup-closed-by-user') {
+          if (gisTrouble) {
+            // Google closed both windows without a word. That happens when this
+            // site is not listed in the OAuth client of the Firebase project,
+            // so give the exact fix instead of staying silent.
+            showToast('Google did not finish. Approve this site once: Google Cloud Console → Credentials → the Firebase web client → Authorized JavaScript origins → add https://joemerlucero.github.io.', 9000);
+            return;
+          }
           showGoogleSignInError(error);
           return;
         }
