@@ -1725,10 +1725,6 @@
       return androidWebView || iosWebView || inAppBrowser;
     }
 
-    function isMobileDevice() {
-      return /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || '');
-    }
-
     function browserHandoffUrl() {
       const page = window.location.href;
       const ua = navigator.userAgent || '';
@@ -1867,12 +1863,11 @@
           await signInWithNativeGoogle();
           return;
         }
-        // Redirect runs in the full browser on phones, so the accounts saved
-        // there appear in the Google chooser. The popup stays on desktop.
-        if (isMobileDevice()) {
-          await firebaseAuth.signInWithRedirect(provider);
-          return;
-        }
+        // Try the popup first on every device. A popup keeps the sign-in on
+        // this page, so the browser still has the state Firebase needs when
+        // the account comes back. The redirect flow loses that state in some
+        // Android browsers, and Firebase then shows "missing initial state"
+        // on its own firebaseapp.com page. The redirect stays as a fallback.
         await firebaseAuth.signInWithPopup(provider);
         // Google accounts are already verified, so they must show up in the
         // admin panel at once, without any extra step.
@@ -1920,6 +1915,10 @@
       }
       if (error.code === 'auth/operation-not-allowed') {
         showToast('Google sign-in is not enabled yet. Enable Google under Firebase Authentication → Sign-in method.');
+        return;
+      }
+      if (/missing initial state|sessionStorage/i.test(error.message || '')) {
+        showToast('Google sign-in lost its state in this browser. Clear this site\'s data, then try again, or open the site in Chrome.', 6000);
         return;
       }
       showToast(authErrorMessage(error));
