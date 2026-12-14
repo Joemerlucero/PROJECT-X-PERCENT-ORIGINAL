@@ -474,6 +474,8 @@
           <button type="button" onclick="copyPageLinkForBrowser()" class="mt-2 block text-[10px] text-slate-400 underline">Copy page link</button>
         </div>
 
+        <div id="googleAppErrorNotice" class="hidden rounded-xl border border-red-400/40 bg-red-950/40 p-3 text-left text-xs leading-relaxed text-red-200"></div>
+
         <div id="googleAccountLinkNotice" class="hidden rounded-xl border border-champagne-300/20 bg-obsidian-950/70 p-3 text-left text-xs leading-relaxed text-slate-300">
           <p>This Google email already has an account. Enter its password above and sign in to link Google for next time.</p>
           <button type="button" onclick="cancelGoogleAccountLink()" class="mt-2 text-[10px] text-slate-400 underline">Cancel</button>
@@ -1772,22 +1774,64 @@
       }
     }
 
+    // The app's bridge returns { ok: true, idToken, email }. Some builds resolve
+    // with { ok: false, error } instead of rejecting, so read both shapes.
+    function nativeGooglePayload(raw) {
+      if (!raw) return {};
+      if (typeof raw === 'string') {
+        try { return JSON.parse(raw); } catch (error) { return { idToken: raw }; }
+      }
+      return raw;
+    }
+
+    // A toast disappears before a user can read it, and an app has no console.
+    // Keep the exact reason on the page until the next attempt.
+    function showGoogleAppNotice(message) {
+      const notice = document.getElementById('googleAppErrorNotice');
+      if (notice) {
+        notice.textContent = message;
+        notice.classList.remove('hidden');
+        notice.scrollIntoView({ block: 'nearest' });
+      }
+      showToast(message, 9000);
+    }
+
+    function hideGoogleAppNotice() {
+      const notice = document.getElementById('googleAppErrorNotice');
+      if (notice) notice.classList.add('hidden');
+    }
+
     // Native Google sign-in for the AppMint app. Android shows its own account
     // picker, then we trade the Google ID token for a Firebase session. The
     // session stays inside the app, so nothing has to come back from a browser.
     async function signInWithNativeGoogle() {
-      const result = await window.WebToApkAuth.signInWithGoogle(GOOGLE_WEB_CLIENT_ID);
-      if (!result || !result.idToken) {
+      if (!GOOGLE_WEB_CLIENT_ID) throw new Error('missing_web_client_id');
+      // Never wait forever: a picker that returns nothing must say so.
+      const raw = await Promise.race([
+        Promise.resolve(window.WebToApkAuth.signInWithGoogle(GOOGLE_WEB_CLIENT_ID)),
+        new Promise(function (resolve, reject) {
+          setTimeout(function () { reject(new Error('bridge_timeout')); }, 90000);
+        })
+      ]);
+      const result = nativeGooglePayload(raw);
+      if (result.ok === false) {
+        throw new Error(result.error || result.code || 'failed');
+      }
+      const idToken = result.idToken || result.id_token || result.token;
+      if (!idToken) {
         throw new Error('no_id_token');
       }
       // Firebase only accepts a token whose audience is this project's Web
-      // client. Log both, so a mismatch is easy to see in the phone's console.
-      const claims = decodeJwtPayload(result.idToken);
+      // client. A token for another project must say so, not fail silently.
+      const claims = decodeJwtPayload(idToken);
       if (claims) {
         console.log('Google token audience:', claims.aud);
-        console.log('Configured Web client ID:', GOOGLE_WEB_CLIENT_ID || '(from google-services.json)');
+        console.log('Configured Web client ID:', GOOGLE_WEB_CLIENT_ID);
+        if (claims.aud && claims.aud !== GOOGLE_WEB_CLIENT_ID) {
+          throw new Error('wrong_audience');
+        }
       }
-      const credential = firebase.auth.GoogleAuthProvider.credential(result.idToken);
+      const credential = firebase.auth.GoogleAuthProvider.credential(idToken);
       try {
         await firebaseAuth.signInWithCredential(credential);
       } catch (error) {
@@ -1806,6 +1850,18 @@
     function describeNativeGoogleFailure(error) {
       const code = (error && error.code) || '';
       const message = (error && error.message) || '';
+      if (message === 'bridge_timeout') {
+        return 'The app did not answer. Close the app, open it again, then try once more.';
+      }
+      if (message === 'foreign_origin') {
+        return 'The app does not own this web address. In AppMint, set this site as the app start URL, then rebuild the APK.';
+      }
+      if (message === 'wrong_audience') {
+        return 'The Google token belongs to another project. Put the Web client ID of joemer-ba80f in the app build.';
+      }
+      if (/credentials available|no_credentials|^failed$/i.test(message)) {
+        return 'The app key is not in Firebase yet. Add the SHA-1 of the APK signing key in Firebase → Project settings → Your apps.';
+      }
       if (code === 'auth/operation-not-allowed') {
         return 'Google sign-in is off in Firebase. Turn it on in Authentication → Sign-in method.';
       }
@@ -1828,14 +1884,15 @@
       const code = error && error.message ? error.message : '';
       if (code === 'cancelled') return;
       if (code === 'missing_web_client_id') {
-        showToast('Google sign-in is not configured yet. Add the Web client ID in index.html.');
+        showGoogleAppNotice('Google sign-in is not set up. Web client ID is missing in index.html.');
         return;
       }
       if (code === 'google_play_services_unavailable') {
-        showToast('No Google account found. Add a Google account to this phone and check the app SHA-1 in Firebase.');
+        showGoogleAppNotice('No Google account on this phone. Add one in Settings, then try again.');
         return;
       }
-      showToast(`Google sign-in failed: ${describeNativeGoogleFailure(error)}`, 6000);
+      const reason = describeNativeGoogleFailure(error);
+      showGoogleAppNotice(`Google sign-in failed. ${reason} (code: ${code || 'unknown'})`);
     }
 
     // Google Identity Services hands the account back to this page, not to
@@ -1912,6 +1969,7 @@
 
       const nativeApp = hasNativeGoogleBridge();
       document.getElementById('googleWebViewNotice').classList.add('hidden');
+      hideGoogleAppNotice();
 
       if (!nativeApp && isEmbeddedWebView()) {
         button.disabled = false;
