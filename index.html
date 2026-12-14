@@ -1922,6 +1922,19 @@
       return window.gisLoader;
     }
 
+    // Google compares the site address exactly. Keep the scheme and host,
+    // drop the path and any trailing slash.
+    function currentSiteOrigin() {
+      const origin = window.location.origin;
+      return origin && origin !== 'null' ? origin : 'https://joemerlucero.github.io';
+    }
+
+    // The one fix that only the Google Cloud Console can make: list this site
+    // in the OAuth client. Say the exact address so nothing has to be guessed.
+    function showOriginFixNotice() {
+      showGoogleAppNotice('Google blocked this site because its address is not listed in the OAuth client. Add ' + currentSiteOrigin() + ' in Google Cloud Console \u2192 Credentials \u2192 the Web client (ID ending apps.googleusercontent.com) \u2192 Authorized JavaScript origins. Wait 5 minutes, then try again.');
+    }
+
     // Asks Google for an access token in this page, then trades it for a
     // Firebase session. No redirect and no shared browser storage are needed.
     async function signInWithGoogleToken() {
@@ -1943,6 +1956,9 @@
             finish(reject, new Error(type === 'popup_closed' ? 'popup_closed' : text));
           }
         });
+        // A Google error page never calls back. Stop waiting after a minute so
+        // the Firebase fallback below can still run.
+        setTimeout(function () { finish(reject, new Error('popup_timeout')); }, 60000);
         client.requestAccessToken({ prompt: 'select_account' });
       });
       const credential = firebase.auth.GoogleAuthProvider.credential(null, accessToken);
@@ -1992,7 +2008,7 @@
           return;
         } catch (gisError) {
           const gisText = (gisError && (gisError.message || gisError.code)) || '';
-          gisTrouble = /popup_closed|origin|not allowed|gis_unavailable/i.test(gisText);
+          gisTrouble = /popup_closed|popup_timeout|origin|not allowed|gis_unavailable/i.test(gisText);
         }
         // Firebase's own popup stays as the fallback for other cases.
         await firebaseAuth.signInWithPopup(provider);
@@ -2005,7 +2021,7 @@
             // Google closed both windows without a word. That happens when this
             // site is not listed in the OAuth client of the Firebase project,
             // so give the exact fix instead of staying silent.
-            showToast('Google did not finish. Approve this site once: Google Cloud Console → Credentials → the Firebase web client → Authorized JavaScript origins → add https://joemerlucero.github.io.', 9000);
+            showOriginFixNotice();
             return;
           }
           showGoogleSignInError(error);
@@ -2046,6 +2062,10 @@
       }
       if (error.code === 'auth/operation-not-allowed') {
         showToast('Google sign-in is not enabled yet. Enable Google under Firebase Authentication → Sign-in method.');
+        return;
+      }
+      if (/origin_mismatch|origin/i.test(error.message || '')) {
+        showOriginFixNotice();
         return;
       }
       if (/missing initial state|sessionStorage/i.test(error.message || '')) {
