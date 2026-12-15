@@ -17,7 +17,7 @@ const CORS_HEADERS = {
 };
 
 // Keep this in sync with REWARD_PHP_PER_POINT in index.html.
-const REWARD_PHP_PER_POINT = 0.01;
+const REWARD_PHP_PER_POINT = 0.001;
 // A single round can never pay out more points than this.
 const MAX_SCORE_PER_CALL = 5000;
 const ALLOWED_GAMES = new Set(['flappy', 'piano']);

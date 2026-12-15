@@ -85,7 +85,7 @@ supabase functions deploy admin --no-verify-jwt
 - `balances` has Row Level Security on and **no policies**. The browser cannot read or write it.
 - Only the `balance` function uses the service role key inside the server.
 - The function verifies the Firebase ID token with Google, so a player can only reach their own row.
-- A round pays `REWARD_PHP_PER_POINT` (0.01) per point, and one call counts at most 5000 points.
+- A round pays `REWARD_PHP_PER_POINT` (0.001) per point, and one call counts at most 5000 points.
 - `credit_balance` runs as `SECURITY DEFINER` and is revoked from `anon` and `authenticated`.
 
 ### Known limit

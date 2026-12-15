@@ -158,7 +158,9 @@
     }
 
     #gameFullscreenBar #gameBalanceDisplay {
-      max-width: 34vw;
+      max-width: 44vw;
+      font-size: 17px;
+      line-height: 1.1;
     }
 
     @keyframes balanceBump {
@@ -174,18 +176,28 @@
     .reward-float {
       position: fixed;
       pointer-events: none;
-      font-weight: 800;
-      font-size: 13px;
-      color: #6EE7B7;
-      text-shadow: 0 1px 6px rgba(0, 0, 0, 0.6);
-      z-index: 80;
-      animation: rewardFloatUp 900ms ease-out forwards;
+      font-weight: 900;
+      font-size: 24px;
+      line-height: 1.1;
+      letter-spacing: 0.01em;
+      color: #A7F3D0;
+      background: rgba(6, 24, 18, 0.92);
+      border: 1.5px solid #34D399;
+      border-radius: 999px;
+      padding: 5px 14px;
+      box-shadow: 0 6px 18px rgba(0, 0, 0, 0.55), 0 0 16px rgba(52, 211, 153, 0.35);
+      text-shadow: 0 1px 4px rgba(0, 0, 0, 0.7);
+      white-space: nowrap;
+      z-index: 90;
+      animation: rewardFloatPop 1400ms ease-out forwards;
     }
 
-    @keyframes rewardFloatUp {
-      0% { opacity: 0; transform: translate(-50%, 4px) scale(0.9); }
-      20% { opacity: 1; transform: translate(-50%, -2px) scale(1.05); }
-      100% { opacity: 0; transform: translate(-50%, -26px) scale(1); }
+    @keyframes rewardFloatPop {
+      0% { opacity: 0; transform: translate(-50%, 0) scale(0.7); }
+      12% { opacity: 1; transform: translate(-50%, 4px) scale(1.16); }
+      24% { opacity: 1; transform: translate(-50%, 8px) scale(1); }
+      78% { opacity: 1; transform: translate(-50%, 28px) scale(1); }
+      100% { opacity: 0; transform: translate(-50%, 38px) scale(0.96); }
     }
 
     .game-mode #view-game.game-fullscreen > #panel-flappy:not(.hidden),
@@ -760,7 +772,7 @@
                 Flappy Bird
               </h2>
               <p class="text-[11px] text-slate-400">
-                Tap canvas or Space • <span class="text-emerald-400 font-semibold">+1 score</span> per pipe
+                Tap canvas or Space • <span class="text-emerald-400 font-semibold">+₱0.001 balance</span> per pipe
               </p>
             </div>
 
@@ -791,7 +803,7 @@
                 </span>
               </div>
               <p class="text-[11px] text-slate-400">
-                Tap tiles or D F J K • <span class="text-emerald-400 font-semibold">+1 score</span> per tile
+                Tap tiles or D F J K • <span class="text-emerald-400 font-semibold">+₱0.001 balance</span> per tile
               </p>
             </div>
 
@@ -1257,7 +1269,7 @@
     const SUPABASE_BALANCE_URL = SUPABASE_URL ? `${SUPABASE_URL}/functions/v1/balance` : '';
     const SUPABASE_WITHDRAW_URL = SUPABASE_URL ? `${SUPABASE_URL}/functions/v1/withdraw` : '';
     // Keep this in sync with REWARD_PHP_PER_POINT in supabase/functions/balance/index.ts.
-    const REWARD_PHP_PER_POINT = 0.01;
+    const REWARD_PHP_PER_POINT = 0.001;
     const MAX_REWARD_SCORE = 5000;
 
     // Points of the round in play. They show at once, and the server saves them when the round ends.
@@ -1561,14 +1573,8 @@
       }
 
       const fixed8 = converted.toFixed(8);
-      const match = fixed8.match(/^(\d+)\.(\d{5})(\d{3})$/);
-      if (match) {
-        const whole = match[1];
-        const firstFive = match[2];
-        const extraThree = match[3].replace(/0+$/, '');
-        return `${symbol}${whole}.${firstFive}${extraThree}`;
-      }
-      return `${symbol}${converted}`;
+      const trimmed = fixed8.replace(/0+$/, '').replace(/\.$/, '');
+      return `${symbol}${trimmed}`;
     }
 
     function escapeHtml(value) {
@@ -1613,20 +1619,18 @@
       });
     }
 
-    // Small "+₱0.01" that floats up from the balance each time a point lands.
+    // Large "+₱0.001" pill that pops under the balance each time a point lands.
     function showRewardFloat(el) {
       if (!el || !el.getBoundingClientRect) return;
       const rect = el.getBoundingClientRect();
       if (!rect.width || !rect.height) return;
-      const chip = document.createElement('span');
+      const chip = document.createElement('div');
       chip.className = 'reward-float';
-      const isPhp = appState.currency === 'PHP';
-      const rewardShown = isPhp ? REWARD_PHP_PER_POINT : REWARD_PHP_PER_POINT * PHP_TO_USD;
-      chip.textContent = `+${isPhp ? '₱' : '$'}${rewardShown.toFixed(2)}`;
+      chip.textContent = `+${formatMicroBalance(REWARD_PHP_PER_POINT)}`;
       chip.style.left = `${rect.left + rect.width / 2}px`;
-      chip.style.top = `${rect.top}px`;
+      chip.style.top = `${rect.bottom + 4}px`;
       document.body.appendChild(chip);
-      setTimeout(() => chip.remove(), 900);
+      setTimeout(() => chip.remove(), 1400);
     }
 
     // =========================================================================
@@ -3341,7 +3345,7 @@
           }
           saveAppState(false);
           playSimpleSynthTone(920, 0.08, 'sine', 0.05);
-          flappyPopups.push({ text: '+1', x: bird.x, y: bird.y - 12, alpha: 1 });
+          flappyPopups.push({ text: `+${formatMicroBalance(REWARD_PHP_PER_POINT)}`, x: Math.max(48, bird.x), y: bird.y - 14, alpha: 1 });
         }
 
         const padX = 6;
@@ -3361,8 +3365,8 @@
 
       for (let i = flappyPopups.length - 1; i >= 0; i--) {
         const pop = flappyPopups[i];
-        pop.y -= 1.15 * stepScale;
-        pop.alpha -= 0.028 * stepScale;
+        pop.y -= 1.0 * stepScale;
+        pop.alpha -= 0.018 * stepScale;
         if (pop.alpha <= 0) flappyPopups.splice(i, 1);
       }
     }
@@ -3459,9 +3463,12 @@
       for (let i = 0; i < flappyPopups.length; i++) {
         const pop = flappyPopups[i];
         fCtx.save();
-        fCtx.font = '700 13px "Plus Jakarta Sans", sans-serif';
+        fCtx.font = '900 16px "Plus Jakarta Sans", sans-serif';
         fCtx.textAlign = 'center';
-        fCtx.fillStyle = `rgba(52, 211, 153, ${Math.max(0, pop.alpha)})`;
+        fCtx.lineWidth = 4;
+        fCtx.strokeStyle = `rgba(4, 20, 14, ${Math.max(0, pop.alpha) * 0.9})`;
+        fCtx.strokeText(pop.text, pop.x, pop.y);
+        fCtx.fillStyle = `rgba(110, 231, 183, ${Math.max(0, pop.alpha)})`;
         fCtx.fillText(pop.text, pop.x, pop.y);
         fCtx.restore();
       }
@@ -3924,7 +3931,7 @@
       const laneW = pianoCanvas.width / PIANO_LANES;
       const comboTag = pianoCombo >= 5 ? ` • ${pianoCombo}x` : '';
       pianoPopups.push({
-        text: `+1 (${noteName})${comboTag}`,
+        text: `+${formatMicroBalance(REWARD_PHP_PER_POINT)} (${noteName})${comboTag}`,
         x: laneIndex * laneW + laneW / 2,
         y: Math.max(32, tile.y + tile.h / 2),
         alpha: 1
@@ -3996,8 +4003,8 @@
 
       for (let i = pianoPopups.length - 1; i >= 0; i--) {
         const pop = pianoPopups[i];
-        pop.y -= 1.05 * stepScale;
-        pop.alpha -= 0.024 * stepScale;
+        pop.y -= 0.95 * stepScale;
+        pop.alpha -= 0.016 * stepScale;
         if (pop.alpha <= 0) pianoPopups.splice(i, 1);
       }
 
@@ -4206,9 +4213,12 @@
       for (let i = 0; i < pianoPopups.length; i++) {
         const pop = pianoPopups[i];
         pCtx.save();
-        pCtx.font = '700 11px "Plus Jakarta Sans", sans-serif';
+        pCtx.font = '900 13px "Plus Jakarta Sans", sans-serif';
         pCtx.textAlign = 'center';
-        pCtx.fillStyle = `rgba(52, 211, 153, ${Math.max(0, pop.alpha)})`;
+        pCtx.lineWidth = 3;
+        pCtx.strokeStyle = `rgba(4, 20, 14, ${Math.max(0, pop.alpha) * 0.9})`;
+        pCtx.strokeText(pop.text, pop.x, pop.y);
+        pCtx.fillStyle = `rgba(110, 231, 183, ${Math.max(0, pop.alpha)})`;
         pCtx.fillText(pop.text, pop.x, pop.y);
         pCtx.restore();
       }
